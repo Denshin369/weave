@@ -364,7 +364,8 @@ export default function NeuronMap({
         }
       });
 
-      network.on("stabilizationEnd", () => {
+      // stabilizationEndイベントは型定義に含まれていないため、型アサーションを使用
+      (network.on as any)("stabilizationEnd", () => {
         if (!hasInitialZoomedRef.current && networkRef.current) {
           networkRef.current.fit({
             animation: {

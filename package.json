@@ -6,7 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "setup:github": "bash scripts/setup-github.sh",
+    "setup:vercel": "bash scripts/setup-vercel.sh",
+    "deploy": "vercel --prod"
   },
   "dependencies": {
     "@google/generative-ai": "^0.21.0",
