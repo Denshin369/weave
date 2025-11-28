@@ -3,7 +3,8 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { getCapturedWords, getSavedMaps, deleteSavedMap, SavedMap } from "@/lib/cache";
+import { getCapturedWords, getSavedMaps, deleteSavedMap } from "@/lib/cache";
+import { SavedMap } from "@/types/graph";
 
 interface CapturedWord {
   id: string;
@@ -28,10 +29,16 @@ export default function MyMap() {
   // テーマをローカルストレージから読み込む
   useEffect(() => {
     const savedTheme = localStorage.getItem("theme");
-    if (savedTheme === "light") {
-      setIsDarkMode(false);
+    const shouldBeDark = savedTheme !== "light";
+    setIsDarkMode(shouldBeDark);
+
+    // 初期化時にbodyクラスを設定
+    if (shouldBeDark) {
+      document.body.classList.remove("light-mode");
+      document.body.classList.add("dark-mode");
     } else {
-      setIsDarkMode(true);
+      document.body.classList.remove("dark-mode");
+      document.body.classList.add("light-mode");
     }
   }, []);
 
@@ -46,7 +53,9 @@ export default function MyMap() {
   useEffect(() => {
     if (isDarkMode) {
       document.body.classList.remove("light-mode");
+      document.body.classList.add("dark-mode");
     } else {
+      document.body.classList.remove("dark-mode");
       document.body.classList.add("light-mode");
     }
   }, [isDarkMode]);
@@ -94,297 +103,211 @@ export default function MyMap() {
     }
   };
 
-  const handleLoadMap = (map: SavedMap) => {
-    // 保存されたマップで探索を再開
-    if (map.centerWord) {
-      router.push(`/?word=${encodeURIComponent(map.centerWord)}&mapId=${map.id}`);
-    } else {
-      alert("このマップには中心単語が設定されていません");
-    }
-  };
-
-  const handleGoToMapWithWord = (word: string) => {
-    // その単語が含まれている保存済みマップを検索
-    const mapWithWord = savedMaps.find((map) => {
-      // 中心単語が一致するか、ノードにその単語が含まれているかチェック
-      return map.centerWord === word || map.nodes.some((node) => node.word === word);
-    });
-
-    if (mapWithWord) {
-      // マップが見つかった場合、そのマップに移動
-      handleLoadMap(mapWithWord);
-    } else {
-      // マップが見つからない場合
-      alert(`「${word}」を含む保存済みマップが見つかりませんでした。\n新しいマップを作成するか、既存のマップでこの単語を探索してください。`);
-    }
+  const handleLoadMap = (mapId: string) => {
+    router.push(`/?mapId=${mapId}`);
   };
 
   // ソート機能
   const sortedWords = [...capturedWords].sort((a, b) => {
     if (sortOption === "date") {
-      return b.capturedAt.getTime() - a.capturedAt.getTime(); // 新しい順
+      return new Date(b.capturedAt).getTime() - new Date(a.capturedAt).getTime();
     } else {
-      // 五十音順
-      return a.word.localeCompare(b.word, "ja");
+      return a.word.localeCompare(b.word);
     }
   });
 
+  const sortedMaps = [...savedMaps].sort((a, b) => {
+    return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+  });
+
   return (
-    <main className={`flex flex-col h-screen w-screen ${
-      isDarkMode 
-        ? "bg-gradient-to-br from-[#0a0a0a] via-[#1a0a2e] to-[#16213e]" 
-        : "bg-gradient-to-br from-[#f8f9fa] via-[#e9ecef] to-[#dee2e6]"
-    }`}>
+    <div className="min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)] transition-colors duration-300">
       {/* ヘッダー */}
-      <header className={`flex items-center p-4 glass-effect border-b ${
-        isDarkMode ? "border-white/10" : "border-black/10"
-      }`}>
-        <Link 
-          href="/" 
-          className={`text-2xl mr-4 p-2 rounded-lg transition-colors ${
-            isDarkMode 
-              ? "text-white hover:bg-white/10" 
-              : "text-gray-800 hover:bg-black/10"
-          }`}
-        >
-          ←
-        </Link>
-        <h1 className="text-xl font-bold bg-gradient-to-r from-[#ff006e] to-[#8338ec] bg-clip-text text-transparent">
-          マイ・マップ
-        </h1>
-        <div className="ml-auto">
+      <header className="flex justify-between items-center px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-primary)] sticky top-0 z-10">
+        <div className="flex items-center gap-4">
+          <Link
+            href="/"
+            className="text-lg font-semibold text-[var(--text-primary)] hover:opacity-70 transition-opacity"
+          >
+            Memo Neuron
+          </Link>
+          <span className="text-[var(--text-tertiary)]">/</span>
+          <h1 className="text-lg font-medium text-[var(--text-secondary)]">マイマップ</h1>
+        </div>
+
+        <div className="flex items-center gap-3">
           {/* トグルスイッチ */}
           <button
             onClick={toggleTheme}
-            className={`relative inline-flex items-center h-6 w-11 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 ${
-              isDarkMode 
-                ? "bg-gray-600 focus:ring-gray-500" 
-                : "bg-blue-500 focus:ring-blue-400"
-            }`}
+            className={`relative inline-flex items-center h-6 w-11 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 ${isDarkMode
+              ? "bg-gray-600 focus:ring-gray-500"
+              : "bg-blue-500 focus:ring-blue-400"
+              }`}
             title={isDarkMode ? "ライトモードに切り替え" : "ダークモードに切り替え"}
-            role="switch"
-            aria-checked={!isDarkMode}
           >
             <span
-              className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${
-                isDarkMode ? "translate-x-1" : "translate-x-6"
-              }`}
+              className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${isDarkMode ? "translate-x-6" : "translate-x-1"
+                }`}
             />
           </button>
         </div>
       </header>
 
-      {/* タブ */}
-      <div className={`flex border-b glass-effect ${
-        isDarkMode ? "border-white/10" : "border-black/10"
-      }`}>
-        <button 
-          onClick={() => setActiveTab("list")}
-          className={`flex-1 py-3 px-4 text-center border-b-2 font-semibold transition-colors ${
-            activeTab === "list"
-              ? `border-[#ff006e] ${isDarkMode ? "text-white" : "text-gray-800"}`
-              : `border-transparent ${isDarkMode ? "text-white/50" : "text-gray-500"}`
-          }`}
-        >
-          リストビュー
-        </button>
-        <button 
-          onClick={() => setActiveTab("savedMaps")}
-          className={`flex-1 py-3 px-4 text-center border-b-2 font-semibold transition-colors ${
-            activeTab === "savedMaps"
-              ? `border-[#ff006e] ${isDarkMode ? "text-white" : "text-gray-800"}`
-              : `border-transparent ${isDarkMode ? "text-white/50" : "text-gray-500"}`
-          }`}
-        >
-          保存済みマップ
-        </button>
-      </div>
-
-      {/* ソートオプション */}
-      {!loading && capturedWords.length > 0 && (
-        <div className={`flex items-center justify-between p-4 border-b ${
-          isDarkMode 
-            ? "bg-gray-900 border-gray-700" 
-            : "bg-white border-gray-200"
-        }`}>
-          <span className={`text-sm ${
-            isDarkMode ? "text-white/70" : "text-gray-600"
-          }`}>並び替え:</span>
-          <div className="flex gap-2">
-            <button
-              onClick={() => setSortOption("date")}
-              className={`px-4 py-2 rounded-xl text-sm transition-all font-medium ${
-                sortOption === "date"
-                  ? "bg-gradient-to-r from-[#ff006e] to-[#8338ec] text-white shadow-lg"
-                  : isDarkMode
-                    ? "bg-gray-800 text-gray-300 hover:bg-gray-700 border border-gray-700"
-                    : "bg-white text-gray-700 hover:bg-gray-50 border border-gray-200"
+      <main className="container mx-auto px-4 py-8 max-w-4xl">
+        {/* タブ切り替え */}
+        <div className="flex border-b border-[var(--border-subtle)] mb-8">
+          <button
+            className={`px-6 py-3 font-medium text-sm transition-colors relative ${activeTab === "list"
+                ? "text-[var(--text-primary)]"
+                : "text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]"
               }`}
-            >
-              日付順
-            </button>
-            <button
-              onClick={() => setSortOption("alphabetical")}
-              className={`px-4 py-2 rounded-xl text-sm transition-all font-medium ${
-                sortOption === "alphabetical"
-                  ? "bg-gradient-to-r from-[#ff006e] to-[#8338ec] text-white shadow-lg"
-                  : isDarkMode
-                    ? "bg-gray-800 text-gray-300 hover:bg-gray-700 border border-gray-700"
-                    : "bg-white text-gray-700 hover:bg-gray-50 border border-gray-200"
+            onClick={() => setActiveTab("list")}
+          >
+            キャプチャした単語
+            {activeTab === "list" && (
+              <div className="absolute bottom-0 left-0 w-full h-0.5 bg-[var(--text-primary)]" />
+            )}
+          </button>
+          <button
+            className={`px-6 py-3 font-medium text-sm transition-colors relative ${activeTab === "savedMaps"
+                ? "text-[var(--text-primary)]"
+                : "text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]"
               }`}
-            >
-              五十音順
-            </button>
-          </div>
+            onClick={() => setActiveTab("savedMaps")}
+          >
+            保存されたマップ
+            {activeTab === "savedMaps" && (
+              <div className="absolute bottom-0 left-0 w-full h-0.5 bg-[var(--text-primary)]" />
+            )}
+          </button>
         </div>
-      )}
 
-      {/* コンテンツエリア */}
-      <div className="flex-1 overflow-y-auto p-4">
-        {activeTab === "list" ? (
-          // リストビュー
-          loading ? (
-            <div className="flex items-center justify-center h-full">
-              <div className={`text-center glass-effect rounded-2xl p-8 border ${
-                isDarkMode ? "border-white/10" : "border-black/10"
-              }`}>
-                <div className="animate-spin rounded-full h-12 w-12 border-2 border-t-transparent border-[#ff006e] mx-auto mb-4"></div>
-                <p className={isDarkMode ? "text-white" : "text-gray-800"}>読み込み中...</p>
-              </div>
-            </div>
-          ) : capturedWords.length === 0 ? (
-            <div className="flex items-center justify-center h-full">
-              <div className="text-center">
-                <p className={`text-lg ${
-                  isDarkMode ? "text-white/60" : "text-gray-600"
-                }`}>まだキャプチャした単語がありません</p>
-                <p className={`text-sm mt-2 ${
-                  isDarkMode ? "text-white/40" : "text-gray-500"
-                }`}>単語を検索してキャプチャしてみましょう</p>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {sortedWords.map((word) => (
-                <div
-                  key={word.id}
-                  className={`glass-effect rounded-2xl shadow-xl p-5 border transition-all backdrop-blur-xl ${
-                    isDarkMode 
-                      ? "border-white/20 hover:border-white/30" 
-                      : "border-black/20 hover:border-black/30"
-                  }`}
-                >
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <h3 className={`text-xl font-bold mb-2 flex items-center gap-2 ${
-                        isDarkMode ? "text-white" : "text-gray-800"
-                      }`}>
-                        <span className="text-yellow-400 text-2xl">☆</span>
-                        {word.word}
-                      </h3>
-                      {word.meaning && (
-                        <p className={`text-sm mb-3 leading-relaxed ${
-                          isDarkMode ? "text-white/80" : "text-gray-700"
-                        }`}>{word.meaning}</p>
-                      )}
-                      <p className={`text-xs ${
-                        isDarkMode ? "text-white/50" : "text-gray-500"
-                      }`}>
-                        {word.capturedAt.toLocaleDateString("ja-JP")}
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => handleGoToMapWithWord(word.word)}
-                      className="ml-4 px-5 py-2 bg-gradient-to-r from-[#10b981] to-[#059669] text-white rounded-xl hover:opacity-90 transition-opacity text-sm font-semibold shadow-lg"
+        {loading ? (
+          <div className="flex justify-center py-12">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[var(--text-primary)]"></div>
+          </div>
+        ) : (
+          <>
+            {activeTab === "list" && (
+              <div className="space-y-6">
+                <div className="flex justify-between items-center">
+                  <p className="text-[var(--text-secondary)] text-sm">
+                    {sortedWords.length} 個の単語
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <label className="text-sm text-[var(--text-secondary)]">並び替え:</label>
+                    <select
+                      value={sortOption}
+                      onChange={(e) => setSortOption(e.target.value as SortOption)}
+                      className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded px-2 py-1 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--border-strong)]"
                     >
-                      🗺️ マップへ
-                    </button>
+                      <option value="date">日付順</option>
+                      <option value="alphabetical">五十音順</option>
+                    </select>
                   </div>
                 </div>
-              ))}
-            </div>
-          )
-        ) : (
-          // 保存済みマップタブ
-          savedMaps.length === 0 ? (
-            <div className="flex items-center justify-center h-full">
-              <div className="text-center">
-                <p className={`text-lg ${
-                  isDarkMode ? "text-white/60" : "text-gray-600"
-                }`}>まだ保存されたマップがありません</p>
-                <p className={`text-sm mt-2 ${
-                  isDarkMode ? "text-white/40" : "text-gray-500"
-                }`}>探索画面で「このマップを保存」ボタンから保存できます</p>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {savedMaps.map((map) => (
-                <div
-                  key={map.id}
-                  className={`glass-effect rounded-2xl shadow-xl p-5 border transition-all backdrop-blur-xl ${
-                    isDarkMode 
-                      ? "border-white/20 hover:border-white/30" 
-                      : "border-black/20 hover:border-black/30"
-                  }`}
-                >
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <h3 className={`text-xl font-bold mb-2 flex items-center gap-2 ${
-                        isDarkMode ? "text-white" : "text-gray-800"
-                      }`}>
-                        <span className="text-2xl">🗺️</span>
-                        {map.name}
-                      </h3>
-                      <div className="space-y-1 mb-3">
-                        {map.centerWord && (
-                          <p className={`text-sm ${
-                            isDarkMode ? "text-white/70" : "text-gray-700"
-                          }`}>
-                            <span className="font-semibold">中心単語:</span> {map.centerWord}
+
+                {sortedWords.length === 0 ? (
+                  <div className="text-center py-12 text-[var(--text-tertiary)] bg-[var(--bg-secondary)] rounded-lg border border-[var(--border-subtle)] border-dashed">
+                    <p>まだキャプチャした単語はありません</p>
+                    <Link href="/" className="text-blue-500 hover:underline mt-2 inline-block text-sm">
+                      マップに戻って単語を探す
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    {sortedWords.map((item) => (
+                      <div
+                        key={item.id}
+                        className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-lg p-4 hover:border-[var(--border-strong)] transition-colors group"
+                      >
+                        <div className="flex justify-between items-start mb-2">
+                          <h3 className="font-semibold text-lg text-[var(--text-primary)] group-hover:text-blue-500 transition-colors">
+                            {item.word}
+                          </h3>
+                        </div>
+                        {item.meaning && (
+                          <p className="text-[var(--text-secondary)] text-sm line-clamp-2 mb-3 h-10">
+                            {item.meaning}
                           </p>
                         )}
-                        <p className={`text-xs ${
-                          isDarkMode ? "text-white/50" : "text-gray-500"
-                        }`}>
-                          ノード数: {map.nodes.length} | エッジ数: {map.edges.length}
-                        </p>
-                        <p className={`text-xs ${
-                          isDarkMode ? "text-white/50" : "text-gray-500"
-                        }`}>
-                          更新日時: {map.updatedAt.toLocaleString("ja-JP")}
-                        </p>
+                        <div className="flex justify-between items-center text-xs text-[var(--text-tertiary)] mt-2 pt-2 border-t border-[var(--border-subtle)]">
+                          <span>
+                            {new Date(item.capturedAt).toLocaleDateString()}
+                          </span>
+                          <button
+                            className="text-[var(--text-tertiary)] hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100"
+                            onClick={() => {/* 削除機能は未実装 */ }}
+                          >
+                            削除
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                    <div className="flex flex-col gap-2 ml-4">
-                      <button
-                        onClick={() => handleLoadMap(map)}
-                        className="px-5 py-2 bg-gradient-to-r from-[#ff006e] to-[#8338ec] text-white rounded-xl hover:opacity-90 transition-opacity text-sm font-semibold shadow-lg"
-                      >
-                        探索を再開
-                      </button>
-                      <button
-                        onClick={() => handleDeleteMap(map.id)}
-                        disabled={deletingMapId === map.id}
-                        className={`px-5 py-2 rounded-xl hover:opacity-90 transition-opacity text-sm font-semibold shadow-lg ${
-                          deletingMapId === map.id
-                            ? "bg-gray-500 text-white cursor-not-allowed"
-                            : isDarkMode
-                              ? "bg-red-600 text-white"
-                              : "bg-red-500 text-white"
-                        }`}
-                      >
-                        {deletingMapId === map.id ? "削除中..." : "削除"}
-                      </button>
-                    </div>
+                    ))}
                   </div>
-                </div>
-              ))}
-            </div>
-          )
+                )}
+              </div>
+            )}
+
+            {activeTab === "savedMaps" && (
+              <div className="space-y-6">
+                <p className="text-[var(--text-secondary)] text-sm">
+                  {sortedMaps.length} 個の保存されたマップ
+                </p>
+
+                {sortedMaps.length === 0 ? (
+                  <div className="text-center py-12 text-[var(--text-tertiary)] bg-[var(--bg-secondary)] rounded-lg border border-[var(--border-subtle)] border-dashed">
+                    <p>保存されたマップはありません</p>
+                    <Link href="/" className="text-blue-500 hover:underline mt-2 inline-block text-sm">
+                      新しいマップを作成する
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="grid gap-4 md:grid-cols-2">
+                    {sortedMaps.map((map) => (
+                      <div
+                        key={map.id}
+                        className="bg-[var(--bg-secondary)] border border-[var(--border-subtle)] rounded-lg p-5 hover:border-[var(--border-strong)] transition-all hover:shadow-sm flex flex-col"
+                      >
+                        <div className="flex justify-between items-start mb-3">
+                          <h3 className="font-semibold text-lg text-[var(--text-primary)]">
+                            {map.name}
+                          </h3>
+                          <span className="text-xs text-[var(--text-tertiary)] bg-[var(--bg-primary)] px-2 py-1 rounded border border-[var(--border-subtle)]">
+                            {map.nodes.length} ノード
+                          </span>
+                        </div>
+
+                        <div className="flex-1">
+                          <p className="text-xs text-[var(--text-tertiary)] mb-4">
+                            最終更新: {new Date(map.updatedAt).toLocaleString()}
+                          </p>
+                        </div>
+
+                        <div className="flex gap-3 mt-auto pt-4 border-t border-[var(--border-subtle)]">
+                          <button
+                            onClick={() => handleLoadMap(map.id)}
+                            className="flex-1 bg-[var(--bg-primary)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border-subtle)] py-1.5 px-3 rounded text-sm transition-colors font-medium"
+                          >
+                            開く
+                          </button>
+                          <button
+                            onClick={() => handleDeleteMap(map.id)}
+                            disabled={deletingMapId === map.id}
+                            className="px-3 py-1.5 text-sm text-[var(--text-tertiary)] hover:text-red-500 hover:bg-[var(--bg-hover)] rounded transition-colors"
+                          >
+                            {deletingMapId === map.id ? "..." : "削除"}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </>
         )}
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }
-

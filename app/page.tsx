@@ -1,764 +1,473 @@
 "use client";
 
-import { useState, useEffect, useRef, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
-import Link from "next/link";
-import NeuronMap, { NeuronMapRef } from "@/components/NeuronMap";
-import SparkleEffect from "@/components/SparkleEffect";
-import { getRelatedWords, WordRelations, generateMapName } from "@/lib/gemini";
-import { getCachedWordRelations, cacheWordRelations, captureWord, uncaptureWord, getCapturedWords, loadGraphData, GraphData, saveMapSession, GraphNode, GraphLink, getSavedMap, getSavedMaps, SavedMap } from "@/lib/cache";
+import React, { useState, useEffect } from "react";
+import { StructuredChatLayout } from "@/components/structured-chat/StructuredChatLayout";
+import { StructureMap } from "@/components/structured-chat/StructureMap";
+import { MessageStream, Message } from "@/components/structured-chat/MessageStream";
+import { ThreadPanel } from "@/components/ThreadPanel";
+import { useStructuredChat } from '@/hooks/useStructuredChat';
+import { streamChat } from '@/lib/gemini';
+import { QueryInput } from "@/components/QueryInput";
+import {
+  getSessionList,
+  createNewSession,
+  loadSessionData,
+  saveSessionData,
+  deleteSession,
+  updateSessionTitle,
+  ChatSession
+} from '@/utils/sessionManager';
+import { Plus, MessageSquare, Trash2, LogOut, Settings } from 'lucide-react';
+import { createClient } from '@/utils/supabase/client';
+import { User } from '@supabase/supabase-js';
+import { SettingsModal } from '@/components/SettingsModal';
 
-function HomeContent() {
-  const searchParams = useSearchParams();
-  const [currentWord, setCurrentWord] = useState<string>("");
-  const [relations, setRelations] = useState<WordRelations | null>(null);
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [loading, setLoading] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
-  const [lastFailedWord, setLastFailedWord] = useState<string | null>(null);
-  const [retryCount, setRetryCount] = useState<number>(0);
-  const [capturedWords, setCapturedWords] = useState<Set<string>>(new Set());
-  const MAX_RETRY_COUNT = 3; // 最大リトライ回数
-  const [showSparkle, setShowSparkle] = useState<boolean>(false);
-  const [sparklePosition, setSparklePosition] = useState<{ x: number; y: number } | null>(null);
-  const [searchBarVisible, setSearchBarVisible] = useState<boolean>(true);
-  const [menuOpen, setMenuOpen] = useState<boolean>(false);
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(true);
-  const [isSavingMap, setIsSavingMap] = useState<boolean>(false);
-  const neuronMapRef = useRef<NeuronMapRef>(null);
-  const [savedMaps, setSavedMaps] = useState<SavedMap[]>([]);
+export default function Home() {
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+  const supabase = createClient();
 
-  // テーマをローカルストレージから読み込む
+  // --- State定義 ---
+  const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
+  const [sessionList, setSessionList] = useState<ChatSession[]>([]);
+
+  // コンテンツState (Supabase移行に伴い、ここで管理)
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [activeThread, setActiveThread] = useState<{ blockId: string; content: string } | null>(null);
+  const [threads, setThreads] = useState<Record<string, any[]>>({});
+
+  // 保存中フラグ
+  const [isSaving, setIsSaving] = useState(false);
+
+  // --- 認証状態の監視 ---
   useEffect(() => {
-    const savedTheme = localStorage.getItem("theme");
-    if (savedTheme === "light") {
-      setIsDarkMode(false);
-    } else {
-      setIsDarkMode(true);
-    }
+    const checkUser = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      setUser(user);
+      setLoading(false);
+    };
+    checkUser();
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+    });
+
+    return () => subscription.unsubscribe();
   }, []);
 
-  // テーマ切り替え
-  const toggleTheme = () => {
-    const newTheme = !isDarkMode;
-    setIsDarkMode(newTheme);
-    localStorage.setItem("theme", newTheme ? "dark" : "light");
-  };
+  // --- 1. 初期ロード (ログイン後に実行) ---
+  useEffect(() => {
+    if (!user) return;
 
-  // 保存されたグラフデータを読み込む（初回のみ）
-  const [savedGraphData, setSavedGraphData] = useState<GraphData | null>(null);
-  const hasLoadedSavedData = useRef<boolean>(false);
-  
-  const loadSavedMap = async (mapId: string) => {
-    try {
-      const savedMap = await getSavedMap(mapId);
-      if (savedMap && savedMap.nodes.length > 0) {
-        // 保存されたマップのデータをGraphData形式に変換
-        const graphData: GraphData = {
-          nodes: savedMap.nodes,
-          edges: savedMap.edges,
-          centerWord: savedMap.centerWord,
-          updatedAt: savedMap.updatedAt,
-        };
-        setSavedGraphData(graphData);
-        // 保存された中心ノードがあれば、その単語を設定
-        if (savedMap.centerWord) {
-          setCurrentWord(savedMap.centerWord);
-        }
+    const init = async () => {
+      const list = await getSessionList();
+      setSessionList(list);
+
+      if (list.length > 0) {
+        // 最新のセッションをロード
+        await switchSession(list[0].id);
       } else {
-        alert("マップが見つかりませんでした");
-      }
-    } catch (error) {
-      console.error("Error loading saved map:", error);
-      alert("マップの読み込みに失敗しました");
-    }
-  };
-
-  // URLパラメータから単語またはマップIDを読み込む（初回のみ）
-  const hasLoadedFromUrl = useRef<boolean>(false);
-  useEffect(() => {
-    if (!hasLoadedFromUrl.current) {
-      const wordParam = searchParams?.get("word");
-      const mapIdParam = searchParams?.get("mapId");
-      
-      if (mapIdParam) {
-        // マップIDが指定されている場合は、保存されたマップを読み込む
-        loadSavedMap(mapIdParam);
-        hasLoadedFromUrl.current = true;
-      } else if (wordParam) {
-        setCurrentWord(wordParam);
-        hasLoadedFromUrl.current = true;
-      }
-    }
-  }, [searchParams]);
-  
-  useEffect(() => {
-    const loadSavedData = async () => {
-      if (hasLoadedSavedData.current) return;
-      hasLoadedSavedData.current = true;
-      
-      // URLパラメータにwordまたはmapIdがある場合のみ、保存データを読み込む
-      const wordParam = searchParams?.get("word");
-      const mapIdParam = searchParams?.get("mapId");
-      
-      // URLパラメータがない場合は、保存されたマップの一覧を読み込む
-      if (!wordParam && !mapIdParam) {
-        loadCapturedWords();
-        loadSavedMapsForHome();
-        return;
-      }
-      
-      // URLパラメータにmapIdがない場合のみ、通常の保存データを読み込む
-      if (!mapIdParam && wordParam) {
-        const saved = await loadGraphData();
-        if (saved && saved.nodes.length > 0 && saved.centerWord === wordParam) {
-          setSavedGraphData(saved);
-        }
+        // なければ作成
+        await handleNewChat();
       }
     };
-    
-    loadSavedData();
-    loadCapturedWords();
-  }, [searchParams]);
+    init();
+  }, [user]);
 
+  // --- 2. 自動保存 ---
   useEffect(() => {
-    // currentWordが空の場合は何もしない
-    if (!currentWord) {
-      setRelations(null);
-      return;
-    }
+    if (!currentSessionId || !user) return;
 
-    // エラー状態をリセット
-    setError(null);
-    loadWordRelations(currentWord);
-  }, [currentWord]);
-
-  const loadCapturedWords = async () => {
-    const words = await getCapturedWords();
-    setCapturedWords(new Set(words.map((w) => w.word)));
-  };
-
-  const loadSavedMapsForHome = async () => {
-    try {
-      const maps = await getSavedMaps();
-      // 最新の5件のみ表示
-      setSavedMaps(maps.slice(0, 5));
-    } catch (error) {
-      console.error("Error loading saved maps for home:", error);
-    }
-  };
-
-  const handleLoadMap = (map: SavedMap) => {
-    // 保存されたマップで探索を再開
-    if (map.centerWord) {
-      const url = new URL(window.location.href);
-      url.searchParams.set("word", map.centerWord);
-      url.searchParams.set("mapId", map.id);
-      window.history.pushState({}, "", url.toString());
-      // マップを読み込む
-      loadSavedMap(map.id);
-    } else {
-      alert("このマップには中心単語が設定されていません");
-    }
-  };
-
-  const loadWordRelations = async (word: string, retryAttempt: number = 0): Promise<WordRelations | null> => {
-    // 最大リトライ回数を超えた場合は再試行しない
-    if (retryAttempt >= MAX_RETRY_COUNT) {
-      setError("リトライ回数の上限に達しました。しばらく待ってから再度お試しください。");
-      setLoading(false);
-      setLastFailedWord(word);
-      setRetryCount(0);
-      return null;
-    }
-
-    setLoading(true);
-    if (retryAttempt === 0) {
-      setError(null);
-      setRetryCount(0);
-    } else {
-      setRetryCount(retryAttempt);
-    }
-    
-    try {
-      // まずキャッシュを確認
-      let cached = await getCachedWordRelations(word);
-      
-      if (cached) {
-        setRelations(cached);
-        setLastFailedWord(null);
-        setRetryCount(0);
-        setLoading(false);
-        return cached;
-      }
-
-      // キャッシュがない場合はGemini APIを呼び出し
-      const newRelations = await getRelatedWords(word);
-      setRelations(newRelations);
-      setLastFailedWord(null);
-      setRetryCount(0);
-      
-      // キャッシュに保存
-      await cacheWordRelations(newRelations);
-      setLoading(false);
-      return newRelations;
-    } catch (error: any) {
-      console.error("Error loading word relations:", error);
-      const errorMessage = error?.message || "関連語の取得に失敗しました";
-      
-      // 503エラー（過負荷）や一時的なエラーの場合のみリトライ
-      const isRetryableError = 
-        errorMessage.includes("503") ||
-        errorMessage.includes("overloaded") ||
-        errorMessage.includes("try again later") ||
-        errorMessage.includes("rate limit");
-      
-      if (isRetryableError && retryAttempt < MAX_RETRY_COUNT) {
-        // 指数バックオフでリトライ（1秒、2秒、4秒）
-        const delay = Math.pow(2, retryAttempt) * 1000;
-        setError(`${errorMessage} (${retryAttempt + 1}/${MAX_RETRY_COUNT}回目の試行。${delay / 1000}秒後に再試行します...)`);
-        
-        await new Promise(resolve => setTimeout(resolve, delay));
-        
-        // リトライ
-        return loadWordRelations(word, retryAttempt + 1);
-      } else {
-        // リトライ不可能なエラー、または最大リトライ回数に達した場合
-        setError(errorMessage);
-        setLastFailedWord(word);
-        setRetryCount(0);
-        setRelations(null);
-        setLoading(false);
-        return null;
-      }
-    }
-  };
-
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (searchQuery.trim()) {
-      const word = searchQuery.trim();
-      setSearchQuery("");
-      // URLパラメータを更新してページを遷移
-      const url = new URL(window.location.href);
-      url.searchParams.set("word", word);
-      // mapIdパラメータがある場合は削除
-      url.searchParams.delete("mapId");
-      window.history.pushState({}, "", url.toString());
-      // currentWordを設定（これにより検索が開始される）
-      setCurrentWord(word);
-    }
-  };
-
-  const handleNodeClick = (word: string) => {
-    // NeuronMapコンポーネント内でノード情報を表示するため、ここでは何もしない
-  };
-
-  // マップ拡張専用の関数（ローディング状態を更新せず、relationsも更新しない）
-  const loadWordRelationsForExpand = async (word: string): Promise<WordRelations | null> => {
-    try {
-      // まずキャッシュを確認
-      let cached = await getCachedWordRelations(word);
-      
-      if (cached) {
-        return cached;
-      }
-
-      // キャッシュがない場合はGemini APIを呼び出し
-      const newRelations = await getRelatedWords(word);
-      
-      // キャッシュに保存
-      await cacheWordRelations(newRelations);
-      
-      return newRelations;
-    } catch (error: any) {
-      // エラーはログに記録するだけで、UIには表示しない
-      console.error("Error loading word relations for expand:", error);
-      return null;
-    }
-  };
-
-  const handleCapture = async (word: string) => {
-    try {
-      const relatedWord = relations?.relatedWords.find((rw) => rw.word === word);
-      await captureWord(word, relatedWord?.meaning);
-      setCapturedWords((prev) => new Set([...prev, word]));
-      
-      // キラキラエフェクトの位置を設定（画面中央に表示）
-      setSparklePosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
-      setShowSparkle(true);
-    } catch (error) {
-      console.error("Error capturing word:", error);
-      alert("キャプチャに失敗しました");
-    }
-  };
-
-  const handleUncapture = async (word: string) => {
-    try {
-      await uncaptureWord(word);
-      setCapturedWords((prev) => {
-        const newSet = new Set(prev);
-        newSet.delete(word);
-        return newSet;
+    const save = async () => {
+      setIsSaving(true);
+      // ★重要: 配列をJSON文字列に変換して保存
+      await saveSessionData(currentSessionId, {
+        main_text: JSON.stringify(messages),
+        threads
       });
-    } catch (error) {
-      console.error("Error uncapturing word:", error);
-      alert("キャプチャ解除に失敗しました");
+      setIsSaving(false);
+    };
+
+    const timer = setTimeout(save, 1000);
+    return () => clearTimeout(timer);
+
+  }, [messages, threads, currentSessionId]);
+
+  // --- アクション関数 ---
+
+  const handleLogin = async () => {
+    await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: `${location.origin}/auth/callback`,
+      },
+    });
+  };
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    setUser(null);
+    setSessionList([]);
+    setCurrentSessionId(null);
+    setSessionList([]);
+    setCurrentSessionId(null);
+    setMessages([]);
+    setActiveThread(null);
+    setThreads({});
+  };
+
+  const handleNewChat = async () => {
+    const newSession = await createNewSession();
+    if (newSession) {
+      const list = await getSessionList();
+      setSessionList(list);
+
+      setMessages([]);
+      setActiveThread(null);
+      setThreads({});
+      setCurrentSessionId(newSession.id);
     }
   };
 
-  const handleSaveMap = async () => {
-    if (!neuronMapRef.current) {
-      alert("マップが読み込まれていません");
-      return;
-    }
-
-    const currentGraphData = neuronMapRef.current.getCurrentGraphData();
-    if (!currentGraphData || currentGraphData.nodes.length === 0) {
-      alert("保存するマップがありません");
-      return;
-    }
-
-    setIsSavingMap(true);
-    try {
-      // 既存のマップがあるかチェック（同じcenterWordを持つマップ）
-      const existingMaps = await getSavedMaps();
-      const existingMap = currentGraphData.centerWord 
-        ? existingMaps.find(map => map.centerWord === currentGraphData.centerWord)
-        : null;
-      
-      if (existingMap) {
-        // 既存のマップがある場合、自動的に上書き（マップ名は既存のものを保持）
-        await saveMapSession(currentGraphData, existingMap.name);
-        alert("マップを更新しました！");
-      } else {
-        // 既存のマップがない場合、Gemini APIで自動生成
-        let mapName: string;
-        try {
-          // Gemini APIでマップ名を自動生成
-          mapName = await generateMapName(
-            currentGraphData.centerWord || "",
-            currentGraphData.nodes.map(n => ({ word: n.word, meaning: n.meaning })),
-            currentGraphData.edges
-          );
-        } catch (error) {
-          console.error("Error generating map name:", error);
-          // エラーが発生した場合は、デフォルトの名前を使用
-          mapName = `マップ ${new Date().toLocaleString("ja-JP")}`;
+  const switchSession = async (sessionId: string) => {
+    setCurrentSessionId(sessionId);
+    const data = await loadSessionData(sessionId);
+    if (data) {
+      // DBにはJSON文字列として入っているのでパースする
+      try {
+        const parsed = JSON.parse(data.main_text);
+        if (Array.isArray(parsed)) {
+          setMessages(parsed);
+        } else {
+          // もし配列じゃなければ（古いデータ）、無理やりメッセージ化
+          setMessages(data.main_text ? [{ role: 'model', content: data.main_text }] : []);
         }
-        
-        await saveMapSession(currentGraphData, mapName);
-        alert(`マップを保存しました！\n名前: ${mapName}`);
-        // 保存されたマップの一覧を更新
-        await loadSavedMapsForHome();
+      } catch (e) {
+        // JSONパース失敗時（古いデータ）
+        setMessages(data.main_text ? [{ role: 'model', content: data.main_text }] : []);
       }
-    } catch (error) {
-      console.error("Error saving map:", error);
-      alert("マップの保存に失敗しました");
-    } finally {
-      setIsSavingMap(false);
+
+      setThreads(data.threads);
+      setActiveThread(null);
     }
   };
 
+  const handleDeleteSession = async (sessionId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!confirm("このチャットを削除しますか？")) return;
 
-  // テーマに応じてbodyクラスを更新
-  useEffect(() => {
-    if (isDarkMode) {
-      document.body.classList.remove("light-mode");
-    } else {
-      document.body.classList.add("light-mode");
+    await deleteSession(sessionId);
+
+    const list = await getSessionList();
+    setSessionList(list);
+
+    if (currentSessionId === sessionId) {
+      if (list.length > 0) {
+        await switchSession(list[0].id);
+      } else {
+        await handleNewChat();
+      }
     }
-  }, [isDarkMode]);
+  };
+
+  // タイトル更新ロジック (ラッパー)
+  const handleTitleUpdate = async (prompt: string) => {
+    if (messages.length === 0 && currentSessionId) {
+      const newTitle = prompt.length > 20 ? prompt.substring(0, 20) + "..." : prompt;
+      await updateSessionTitle(currentSessionId, newTitle);
+      const list = await getSessionList();
+      setSessionList(list);
+    }
+  };
+
+  if (loading) {
+    return <div className="flex h-screen items-center justify-center">Loading...</div>;
+  }
+
+  if (!user) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-gray-50">
+        <div className="p-8 bg-white shadow-lg rounded-lg text-center">
+          <h1 className="text-2xl font-bold mb-6 text-gray-800">Block Chat App</h1>
+          <button
+            onClick={handleLogin}
+            className="flex items-center justify-center gap-3 w-full bg-white border border-gray-300 text-gray-700 font-medium py-3 px-6 rounded hover:bg-gray-50 transition shadow-sm"
+          >
+            <span>Sign in with Google</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <main className={`flex flex-col h-screen w-screen overflow-hidden ${
-      isDarkMode 
-        ? "bg-gradient-to-br from-[#0a0a0a] via-[#1a0a2e] to-[#16213e]" 
-        : "bg-gradient-to-br from-[#f8f9fa] via-[#e9ecef] to-[#dee2e6]"
-    }`}>
-      {/* ヘッダー */}
-      <header className="flex justify-between items-center p-4 glass-effect z-10 border-b border-white/10 dark:border-white/10 border-black/10">
-        <button 
-          className={`text-2xl hover:opacity-70 transition-opacity p-2 rounded-lg hover:bg-white/10 dark:hover:bg-white/10 hover:bg-black/10 ${
-            isDarkMode ? "text-white" : "text-gray-800"
-          }`}
-          onClick={() => setMenuOpen(true)}
-          title="メニュー"
-        >
-          ☰
-        </button>
-        <Link 
-          href="/"
-          className="text-xl font-bold bg-gradient-to-r from-[#ff006e] to-[#8338ec] bg-clip-text text-transparent hover:opacity-80 transition-opacity cursor-pointer"
-          onClick={(e) => {
-            e.preventDefault();
-            // URLパラメータをクリアして初期画面に戻る
-            window.history.pushState({}, "", "/");
-            setCurrentWord("");
-            setRelations(null);
-            setSearchQuery("");
-          }}
-        >
-          Word Neuron
-        </Link>
-        <div className="flex items-center gap-3">
-          {/* マップを保存ボタン（マップが表示されている場合のみ） */}
-          {relations && currentWord && (
-            <button
-              onClick={handleSaveMap}
-              disabled={isSavingMap}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-sm transition-all shadow-md ${
-                isSavingMap
-                  ? "bg-gray-500 text-white cursor-not-allowed opacity-60"
-                  : isDarkMode
-                    ? "bg-gradient-to-r from-[#10b981] to-[#059669] text-white hover:opacity-90 hover:shadow-lg"
-                    : "bg-gradient-to-r from-[#10b981] to-[#059669] text-white hover:opacity-90 hover:shadow-lg"
-              }`}
-              title="現在のマップを保存"
-            >
-              {isSavingMap ? (
-                <>
-                  <span className="animate-spin">⏳</span>
-                  <span>保存中...</span>
-                </>
-              ) : (
-                <>
-                  <span className="text-base">💾</span>
-                  <span>保存</span>
-                </>
-              )}
-            </button>
-          )}
-          {/* トグルスイッチ */}
-          <button
-            onClick={toggleTheme}
-            className={`relative inline-flex items-center h-6 w-11 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 ${
-              isDarkMode 
-                ? "bg-gray-600 focus:ring-gray-500" 
-                : "bg-blue-500 focus:ring-blue-400"
-            }`}
-            title={isDarkMode ? "ライトモードに切り替え" : "ダークモードに切り替え"}
-            role="switch"
-            aria-checked={!isDarkMode}
-          >
-            <span
-              className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${
-                isDarkMode ? "translate-x-1" : "translate-x-6"
-              }`}
-            />
-          </button>
-          <Link 
-            href="/my-map" 
-            className={`text-2xl text-yellow-400 hover:opacity-70 transition-opacity p-2 rounded-lg hover:bg-white/10 dark:hover:bg-white/10 hover:bg-black/10`}
-            title="マイ・マップ"
-          >
-          ☆
-        </Link>
-        </div>
-      </header>
-
-      {/* ハンバーガーメニュー */}
-      {menuOpen && (
-        <div 
-          className={`fixed inset-0 backdrop-blur-sm z-50 ${
-            isDarkMode ? "bg-black/60" : "bg-black/40"
-          }`}
-          onClick={() => setMenuOpen(false)}
-        >
-          <div 
-            className={`fixed left-0 top-0 h-full w-80 shadow-2xl ${
-              isDarkMode 
-                ? "bg-gray-900 border-r border-gray-700" 
-                : "bg-white border-r border-gray-200"
-            }`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className={`flex items-center justify-between p-6 border-b ${
-              isDarkMode ? "border-gray-700" : "border-gray-200"
-            }`}>
-              <h2 className={`text-xl font-bold ${
-                isDarkMode ? "text-white" : "text-gray-900"
-              }`}>メニュー</h2>
-              <button
-                onClick={() => setMenuOpen(false)}
-                className={`text-2xl transition-colors p-2 rounded-lg ${
-                  isDarkMode 
-                    ? "text-gray-400 hover:text-white hover:bg-gray-800" 
-                    : "text-gray-600 hover:text-gray-900 hover:bg-gray-100"
-                }`}
-              >
-                ×
-              </button>
-            </div>
-            <nav className="p-4">
-              <ul className="space-y-3">
-                <li>
-                  <Link
-                    href="/my-map"
-                    className={`block px-5 py-4 rounded-xl transition-all font-medium ${
-                      isDarkMode
-                        ? "text-white bg-gray-800 hover:bg-gray-700 border border-gray-700"
-                        : "text-gray-900 bg-gray-50 hover:bg-gray-100 border border-gray-200"
-                    }`}
-                    onClick={() => setMenuOpen(false)}
-                  >
-                    マイ・マップ
-                  </Link>
-                </li>
-                <li>
-                  <button
-                    className={`w-full text-left px-5 py-4 rounded-xl transition-all font-medium ${
-                      isDarkMode
-                        ? "text-white bg-gray-800 hover:bg-gray-700 border border-gray-700"
-                        : "text-gray-900 bg-gray-50 hover:bg-gray-100 border border-gray-200"
-                    }`}
-                    onClick={() => {
-                      alert("この機能は今後実装予定です。");
-                      setMenuOpen(false);
-                    }}
-                  >
-                    設定
-                  </button>
-                </li>
-                <li>
-                  <button
-                    className={`w-full text-left px-5 py-4 rounded-xl transition-all font-medium ${
-                      isDarkMode
-                        ? "text-white bg-gray-800 hover:bg-gray-700 border border-gray-700"
-                        : "text-gray-900 bg-gray-50 hover:bg-gray-100 border border-gray-200"
-                    }`}
-                    onClick={() => {
-                      alert("Word Neuronへようこそ！\n\nこのアプリは単語の関連性を探索し、知識のネットワークを広げるためのツールです。\n\n使い方:\n1. 検索バーで単語を検索\n2. ノードをクリックして詳細を表示\n3. 気に入った単語をキャプチャ\n4. マイ・マップでキャプチャした単語を確認");
-                      setMenuOpen(false);
-                    }}
-                  >
-                    ヘルプ
-                  </button>
-                </li>
-                <li className={`border-t pt-4 mt-4 ${
-                  isDarkMode ? "border-gray-700" : "border-gray-200"
-                }`}>
-                  <div className={`px-5 py-3 ${
-                    isDarkMode ? "text-gray-400" : "text-gray-600"
-                  }`}>
-                    <p className={`font-semibold mb-1 ${
-                      isDarkMode ? "text-white" : "text-gray-900"
-                    }`}>Word Neuron</p>
-                    <p className="text-sm">バージョン 1.0.0</p>
-                  </div>
-                </li>
-              </ul>
-            </nav>
-          </div>
-        </div>
+    <div className="flex h-screen w-screen overflow-hidden bg-white dark:bg-[#191919]">
+      {currentSessionId && (
+        <StructuredChatContainerWithSidebar
+          sessionId={currentSessionId}
+          sessionList={sessionList}
+          messages={messages}
+          setMessages={setMessages}
+          activeThread={activeThread}
+          setActiveThread={setActiveThread}
+          threads={threads}
+          setThreads={setThreads}
+          onNewChat={handleNewChat}
+          onSwitchSession={switchSession}
+          onDeleteSession={handleDeleteSession}
+          onLogout={handleLogout}
+          onTitleUpdate={handleTitleUpdate}
+          isSaving={isSaving}
+        />
       )}
+    </div>
+  );
+}
 
-      {/* メインコンテンツ */}
-      <div className="flex-1 relative">
-        {loading ? (
-          <div className={`absolute inset-0 flex items-center justify-center backdrop-blur-sm z-20 ${
-            isDarkMode ? "bg-black/40" : "bg-white/60"
-          }`}>
-            <div className={`text-center glass-effect rounded-2xl p-8 border ${
-              isDarkMode ? "border-white/10" : "border-black/10"
-            }`}>
-              <div className="animate-spin rounded-full h-12 w-12 border-2 border-t-transparent border-[#ff006e] mx-auto mb-4"></div>
-              <p className={isDarkMode ? "text-white" : "text-gray-800"}>関連語を取得中...</p>
+// --- 内部コンポーネント ---
+
+interface ContainerProps {
+  sessionId: string;
+  sessionList: ChatSession[];
+  messages: Message[];
+  setMessages: React.Dispatch<React.SetStateAction<Message[]>>;
+  activeThread: { blockId: string; content: string } | null;
+  setActiveThread: React.Dispatch<React.SetStateAction<{ blockId: string; content: string } | null>>;
+  threads: Record<string, any[]>;
+  setThreads: React.Dispatch<React.SetStateAction<Record<string, any[]>>>;
+  onNewChat: () => void;
+  onSwitchSession: (id: string) => void;
+  onDeleteSession: (id: string, e: React.MouseEvent) => void;
+  onLogout: () => void;
+  onTitleUpdate: (prompt: string) => void;
+  isSaving: boolean;
+}
+
+const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
+  sessionId,
+  sessionList,
+  messages,
+  setMessages,
+  activeThread,
+  setActiveThread,
+  threads,
+  setThreads,
+  onNewChat,
+  onSwitchSession,
+  onDeleteSession,
+  onLogout,
+  onTitleUpdate,
+  isSaving
+}) => {
+  const {
+    blocks,
+    activeThreadId,
+    activeThreadReplies,
+    activeContextBlock,
+    handleDeepDive,
+    handleCloseThread,
+    handleSendMessageToThread,
+    handleJumpToBlock,
+  } = useStructuredChat({
+    messages,
+    setMessages,
+    threads,
+    setThreads,
+    activeThreadId: activeThread?.blockId ?? null,
+    onThreadActivate: (id, content) => setActiveThread({ blockId: id, content }),
+    onThreadClose: () => setActiveThread(null)
+  });
+
+  const [sidebarMode, setSidebarMode] = useState<'map' | 'history'>('map');
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+
+  const handleMainSubmit = async (content: string) => {
+    onTitleUpdate(content);
+
+    // ユーザーのメッセージを即座に追加
+    const newHistory: Message[] = [
+      ...messages,
+      { role: 'user', content }
+    ];
+    setMessages(newHistory);
+
+    // AIの空メッセージを追加（ここに向けてストリーミングする）
+    const aiMessageIndex = newHistory.length;
+    const initialAiMsg: Message = { role: 'model', content: '' };
+    setMessages(prev => [...prev, initialAiMsg]);
+
+    try {
+      // 履歴の作成
+      const history = messages.map(m => ({
+        role: m.role,
+        parts: m.content
+      }));
+
+      let fullResponse = "";
+      await streamChat(content, history, (chunkText) => {
+        fullResponse = chunkText; // streamChat returns accumulated text
+        setMessages(prev => {
+          const updated = [...prev];
+          updated[aiMessageIndex] = { role: 'model', content: fullResponse };
+          return updated;
+        });
+      });
+
+    } catch (error) {
+      console.error(error);
+    }
+  };
+
+  const SidebarContent = () => {
+    if (sidebarMode === 'map') {
+      return (
+        <StructureMap
+          blocks={blocks}
+          threads={[]} // Map doesn't need threads array in new model, or we can convert Record to array if needed
+          activeBlockId={activeThreadId || null}
+          onJumpToBlock={handleJumpToBlock}
+        />
+      );
+    } else {
+      return (
+        <div className="flex flex-col h-full bg-gray-50 dark:bg-[#1e1e1e]">
+          <div className="p-4">
+            <button
+              onClick={onNewChat}
+              className="w-full py-2 px-4 bg-blue-600 text-white rounded shadow hover:bg-blue-700 flex items-center justify-center gap-2 mb-4 transition-colors"
+            >
+              <Plus size={16} />
+              <span>New Chat</span>
+            </button>
+
+            <div className="space-y-2">
+              {sessionList.map(session => (
+                <div
+                  key={session.id}
+                  onClick={() => onSwitchSession(session.id)}
+                  className={`p-3 rounded cursor-pointer group flex justify-between items-center transition-colors
+                                        ${sessionId === session.id
+                      ? 'bg-white dark:bg-[#2d2d2d] shadow border border-gray-200 dark:border-gray-700 text-blue-600 dark:text-blue-400'
+                      : 'hover:bg-gray-200 dark:hover:bg-[#2d2d2d] text-gray-700 dark:text-gray-300'}
+                                    `}
+                >
+                  <div className="truncate text-sm font-medium flex-1 mr-2">
+                    <div className="flex items-center gap-2">
+                      <MessageSquare size={14} className="opacity-50" />
+                      <span className="truncate">{session.title}</span>
+                    </div>
+                    <div className="text-xs text-gray-400 font-normal mt-1 ml-6">
+                      {new Date(session.last_modified).toLocaleDateString()}
+                    </div>
+                  </div>
+                  <button
+                    onClick={(e) => onDeleteSession(session.id, e)}
+                    className="opacity-0 group-hover:opacity-100 p-1 text-gray-400 hover:text-red-500 transition-opacity"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
-      ) : error && !error.includes("マップ拡張エラー") ? (
-        // エラー表示：マップ拡張エラーは表示しない（通常のエラーのみ表示）
-        <div className={`absolute inset-0 flex items-center justify-center backdrop-blur-sm z-20 ${
-          isDarkMode ? "bg-black/40" : "bg-white/60"
-        }`}>
-          <div className={`text-center max-w-md mx-4 glass-effect rounded-2xl p-8 border ${
-            isDarkMode ? "border-white/10" : "border-black/10"
-          }`}>
-            <div className="text-red-400 text-4xl mb-4">⚠️</div>
-            <h2 className={`text-xl font-bold mb-2 ${
-              isDarkMode ? "text-white" : "text-gray-800"
-            }`}>エラーが発生しました</h2>
-            <p className={`mb-4 ${
-              isDarkMode ? "text-white/70" : "text-gray-600"
-            }`}>{error}</p>
+          <div className="p-4 border-t border-gray-200 dark:border-gray-800">
+            <button
+              onClick={() => setIsSettingsOpen(true)}
+              className="w-full py-2 px-4 text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-[#2d2d2d] rounded flex items-center justify-center gap-2 mb-2 transition-colors"
+            >
+              <Settings size={16} />
+              <span>Settings</span>
+            </button>
+            <button
+              onClick={onLogout}
+              className="w-full py-2 px-4 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded flex items-center justify-center gap-2 transition-colors"
+            >
+              <LogOut size={16} />
+              <span>Logout</span>
+            </button>
+          </div>
+        </div>
+      );
+    }
+  };
+
+  return (
+    <>
+      <StructuredChatLayout
+        leftColumn={
+          <div className="flex flex-col h-full">
+            {/* タブヘッダー */}
+            <div className="flex border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-[#1e1e1e]">
               <button
-                onClick={() => {
-                  setError(null);
-                  setLastFailedWord(null);
-                  setRetryCount(0);
-                  loadWordRelations(currentWord, 0);
-                }}
-              className="px-6 py-2 bg-gradient-to-r from-[#ff006e] to-[#8338ec] text-white rounded-xl hover:opacity-90 transition-opacity font-semibold"
+                onClick={() => setSidebarMode('map')}
+                className={`flex-1 p-3 text-xs font-bold transition-colors ${sidebarMode === 'map'
+                  ? 'bg-white dark:bg-[#1e1e1e] text-blue-600 border-b-2 border-blue-600'
+                  : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-[#252525]'
+                  }`}
               >
-                再試行
+                DISCUSSION MAP
+              </button>
+              <button
+                onClick={() => setSidebarMode('history')}
+                className={`flex-1 p-3 text-xs font-bold transition-colors ${sidebarMode === 'history'
+                  ? 'bg-white dark:bg-[#1e1e1e] text-blue-600 border-b-2 border-blue-600'
+                  : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-[#252525]'
+                  }`}
+              >
+                HISTORY
               </button>
             </div>
-          </div>
-        ) : relations && currentWord ? (
-          <>
-            <NeuronMap
-              ref={neuronMapRef}
-              centerWord={currentWord}
-              relations={relations}
-              capturedWords={capturedWords}
-              onNodeClick={handleNodeClick}
-              onNodeCapture={handleCapture}
-              onNodeUncapture={handleUncapture}
-              onExploreNode={loadWordRelationsForExpand}
-              isDarkMode={isDarkMode}
-              initialGraphData={savedGraphData ? {
-                nodes: savedGraphData.nodes,
-                edges: savedGraphData.edges,
-                centerWord: savedGraphData.centerWord,
-              } : undefined}
-            />
-          </>
-        ) : (
-          <div className="absolute inset-0 flex flex-col items-center justify-center p-8 overflow-y-auto">
-            <div className="text-center mb-8">
-              <h2 className="text-3xl font-bold mb-4 bg-gradient-to-r from-[#ff006e] to-[#8338ec] bg-clip-text text-transparent">
-                How can I help you?
-              </h2>
-              <p className={`text-lg ${
-                isDarkMode ? "text-white/60" : "text-gray-600"
-              }`}>単語を検索して知識のネットワークを探索しましょう</p>
+
+            {/* コンテンツ */}
+            <div className="flex-1 overflow-y-auto">
+              <SidebarContent />
             </div>
-            
-            {/* 保存されたマップの一覧 */}
-            {savedMaps.length > 0 && (
-              <div className="w-full max-w-2xl">
-                <h3 className={`text-lg font-semibold mb-4 ${
-                  isDarkMode ? "text-white" : "text-gray-800"
-                }`}>
-                  保存されたマップ
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {savedMaps.map((map) => (
-                    <button
-                      key={map.id}
-                      onClick={() => handleLoadMap(map)}
-                      className={`glass-effect rounded-2xl shadow-xl p-5 border transition-all backdrop-blur-xl text-left hover:scale-105 ${
-                        isDarkMode 
-                          ? "border-white/20 hover:border-white/30 bg-white/5" 
-                          : "border-black/20 hover:border-black/30 bg-white/80"
-                      }`}
-                    >
-                      <div className="flex items-start gap-3">
-                        <span className="text-2xl">🗺️</span>
-                        <div className="flex-1 min-w-0">
-                          <h4 className={`text-base font-bold mb-1 truncate ${
-                            isDarkMode ? "text-white" : "text-gray-800"
-                          }`}>
-                            {map.name}
-                          </h4>
-                          {map.centerWord && (
-                            <p className={`text-sm mb-2 truncate ${
-                              isDarkMode ? "text-white/70" : "text-gray-700"
-                            }`}>
-                              中心単語: {map.centerWord}
-                            </p>
-                          )}
-                          <p className={`text-xs ${
-                            isDarkMode ? "text-white/50" : "text-gray-500"
-                          }`}>
-                            {map.nodes.length}ノード · {map.updatedAt.toLocaleDateString("ja-JP")}
-                          </p>
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-                {savedMaps.length >= 5 && (
-                  <div className="mt-4 text-center">
-                    <Link
-                      href="/my-map"
-                      className={`text-sm underline ${
-                        isDarkMode ? "text-white/60 hover:text-white/80" : "text-gray-600 hover:text-gray-800"
-                      }`}
-                    >
-                      すべてのマップを見る →
-                    </Link>
-                  </div>
-                )}
+
+            {/* 保存インジケータ */}
+            {isSaving && (
+              <div className="p-1 bg-yellow-100 text-yellow-800 text-xs text-center">
+                Saving...
               </div>
             )}
           </div>
-        )}
-
-      </div>
-
-      {/* フローティング検索バー */}
-      <div 
-        className={`fixed bottom-6 left-1/2 transform -translate-x-1/2 z-10 transition-all duration-300 ${
-          searchBarVisible ? "opacity-100 scale-100" : "opacity-50 scale-95"
-        }`}
-        onMouseEnter={() => setSearchBarVisible(true)}
-        onMouseLeave={() => {
-          // マウスが離れた後も少し待ってから半透明化
-          setTimeout(() => {
-            if (relations && !searchQuery) {
-              setSearchBarVisible(false);
-            }
-          }, 2000);
-        }}
-      >
-        <form 
-          onSubmit={handleSearch} 
-          className={`flex gap-0 rounded-full shadow-lg overflow-hidden ${
-            isDarkMode 
-              ? "bg-white/10 backdrop-blur-xl border border-white/20" 
-              : "bg-white border border-gray-200"
-          }`}
-        >
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setSearchBarVisible(true);
-            }}
-            onFocus={() => setSearchBarVisible(true)}
-            placeholder="Ask me anything..."
-            className={`flex-1 px-6 py-3 border-0 focus:outline-none focus:ring-0 bg-transparent text-lg ${
-              isDarkMode 
-                ? "text-white placeholder-white/50" 
-                : "text-gray-900 placeholder-gray-400"
-            }`}
-          />
-          <button
-            type="submit"
-            className="px-8 py-3 bg-gradient-to-r from-[#ff006e] to-[#8338ec] text-white font-semibold hover:opacity-90 transition-opacity shadow-md"
-          >
-            検索
-          </button>
-        </form>
-      </div>
-
-
-      {/* キラキラエフェクト */}
-      <SparkleEffect
-        show={showSparkle}
-        position={sparklePosition}
-        onComplete={() => {
-          setShowSparkle(false);
-          setSparklePosition(null);
-        }}
+        }
+        centerColumn={
+          <div className="flex flex-col h-full relative">
+            <div className="flex-1 overflow-y-auto pb-32">
+              <MessageStream
+                messages={messages}
+                activeBlockId={activeThread?.blockId ?? null}
+                onThreadOpen={(blockId, content) => setActiveThread({ blockId, content })}
+              />
+            </div>
+            {/* Input Area */}
+            <div className="absolute bottom-0 left-0 w-full p-4 bg-gradient-to-t from-white via-white to-transparent dark:from-[#191919] dark:via-[#191919]">
+              <div className="max-w-3xl mx-auto">
+                <QueryInput
+                  onSubmit={(text) => handleMainSubmit(text)}
+                  placeholder="続きを書く / 質問する..."
+                />
+              </div>
+            </div>
+          </div>
+        }
+        rightColumn={
+          activeThreadId ? (
+            <ThreadPanel
+              blockId={activeThreadId}
+              blockContent={activeThread?.content || ""}
+              messages={activeThreadReplies || []}
+              onClose={handleCloseThread}
+              onSendMessage={handleSendMessageToThread}
+            />
+          ) : null
+        }
+        showRightColumn={!!activeThreadId}
       />
-    </main>
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+      />
+    </>
   );
-}
-
-export default function Home() {
-  return (
-    <Suspense fallback={
-      <main className="flex items-center justify-center h-screen">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto mb-4"></div>
-          <p className="text-gray-600">読み込み中...</p>
-        </div>
-      </main>
-    }>
-      <HomeContent />
-    </Suspense>
-  );
-}
+};

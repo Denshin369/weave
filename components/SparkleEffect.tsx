@@ -15,21 +15,22 @@ export default function SparkleEffect({ show, position, onComplete }: SparkleEff
     if (show) {
       const centerX = position?.x || window.innerWidth / 2;
       const centerY = position?.y || window.innerHeight / 2;
-      
-      const colors = ["#FFD700", "#FFA500", "#FF6B9D", "#8338EC", "#FF006E"]; // 金色とグラデーション色
-      
+
+      // Notion-like celebration colors (Gold, Yellow, Confetti style)
+      const colors = ["#F5C518", "#E3B341", "#F0D060", "#D4AF37", "#FFD700"];
+
       const newParticles = Array.from({ length: 40 }, (_, i) => {
         const angle = (i / 40) * Math.PI * 2;
         const distance = 60 + Math.random() * 120;
         const x = centerX + Math.cos(angle) * distance;
         const y = centerY + Math.sin(angle) * distance;
-        
+
         return {
           id: i,
           x: x,
           y: y,
           delay: Math.random() * 0.4,
-          size: 5 + Math.random() * 8,
+          size: 4 + Math.random() * 6, // Slightly smaller
           color: colors[Math.floor(Math.random() * colors.length)],
         };
       });
