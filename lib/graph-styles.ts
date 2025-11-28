@@ -49,6 +49,11 @@ export const getNodeStyle = (node: GraphNode, centerWord: string, isDarkMode: bo
             border: "#CBD5E1",
             text: "#64748B",
         },
+        question: {
+            bg: "#FFF7ED", // Orange 50
+            border: "#FFEDD5",
+            text: "#C2410C",
+        },
     };
 
     // Dark Mode (Deep Space & Neon)
@@ -83,6 +88,11 @@ export const getNodeStyle = (node: GraphNode, centerWord: string, isDarkMode: bo
             border: "#64748B",
             text: "#E2E8F0",
         },
+        question: {
+            bg: "#7C2D12", // Orange 900
+            border: "#F97316", // Orange 500 (Neon)
+            text: "#FFEDD5",
+        },
     };
 
     const colors = isDarkMode ? darkColors : lightColors;
@@ -95,6 +105,8 @@ export const getNodeStyle = (node: GraphNode, centerWord: string, isDarkMode: bo
         style = colors.captured;
     } else {
         // Use node type color
+        // Use node type color
+        // @ts-ignore - Dynamic access
         style = colors[nodeType] || colors.word;
     }
 
