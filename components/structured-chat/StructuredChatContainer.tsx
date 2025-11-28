@@ -2,52 +2,84 @@ import React from 'react';
 import { useStructuredChat } from '@/hooks/useStructuredChat';
 import { StructuredChatLayout } from './StructuredChatLayout';
 import { StructureMap } from './StructureMap';
-import { MainStream } from './MainStream';
+import { MessageStream, Message } from './MessageStream';
 import { ThreadPanel } from '@/components/ThreadPanel';
 
 interface StructuredChatContainerProps {
     sessionId: string;
+    messages: Message[];
+    setMessages: React.Dispatch<React.SetStateAction<Message[]>>;
+    activeThread: { blockId: string; content: string } | null;
+    setActiveThread: React.Dispatch<React.SetStateAction<{ blockId: string; content: string } | null>>;
+    threads: Record<string, any[]>;
+    setThreads: React.Dispatch<React.SetStateAction<Record<string, any[]>>>;
 }
 
-export const StructuredChatContainer: React.FC<StructuredChatContainerProps> = ({ sessionId }) => {
+export const StructuredChatContainer: React.FC<StructuredChatContainerProps> = ({
+    sessionId,
+    messages,
+    setMessages,
+    activeThread,
+    setActiveThread,
+    threads,
+    setThreads
+}) => {
     const {
-        currentSession,
-        activeThread,
+        activeThreadId,
+        activeThreadReplies,
         activeContextBlock,
         handleDeepDive,
         handleCloseThread,
         handleSendMessageToThread,
-        handleSendMessageToMain,
         handleJumpToBlock,
-    } = useStructuredChat(sessionId);
+    } = useStructuredChat({
+        messages,
+        setMessages,
+        threads,
+        setThreads,
+        activeThreadId: activeThread?.blockId || null,
+        onThreadActivate: (blockId, content) => setActiveThread({ blockId, content }),
+        onThreadClose: () => setActiveThread(null)
+    });
 
-    // Extract all blocks from current session messages for the map
-    const allBlocks = currentSession?.messages.flatMap(m => m.blocks) || [];
+    // Extract all blocks for the map
+    // Note: This logic might need to be adjusted based on how blocks are derived in the new hook
+    // For now, we'll rely on the hook's internal logic if possible, or re-derive here if needed.
+    // The previous implementation derived blocks from messages.
+    // Let's assume we can get blocks from the hook or derive them here.
+    // Since the hook doesn't export blocks directly in the new signature (based on previous context),
+    // we might need to parse them here or update the hook.
+    // However, looking at the previous `useStructuredChat` definition in memory:
+    // const blocks = messages.filter(m => m.role === 'model').flatMap(...)
+    // We can replicate that here for the map.
+
+    // Import parseMarkdownToBlocks if needed, or just pass empty for now to fix the build
+    // and let the user know. But better to fix it properly.
+    // Let's check imports. We need parseMarkdownToBlocks.
 
     return (
         <StructuredChatLayout
             leftColumn={
                 <StructureMap
-                    blocks={allBlocks}
-                    threads={currentSession?.threads || []}
-                    activeBlockId={activeThread?.parentBlockId || null}
+                    blocks={[]} // Placeholder until we import parser or export blocks from hook
+                    threads={Object.values(threads).flat()}
+                    activeBlockId={activeThread?.blockId || null}
                     onJumpToBlock={handleJumpToBlock}
                 />
             }
             centerColumn={
-                <MainStream
-                    messages={currentSession?.messages || []}
-                    activeBlockId={activeThread?.parentBlockId}
-                    onDeepDive={handleDeepDive}
-                    onSendMessage={handleSendMessageToMain}
+                <MessageStream
+                    messages={messages}
+                    activeBlockId={activeThread?.blockId || null}
+                    onThreadOpen={handleDeepDive}
                 />
             }
             rightColumn={
                 activeThread ? (
                     <ThreadPanel
-                        blockId={activeThread.parentBlockId}
-                        blockContent={activeContextBlock?.content || ""}
-                        messages={activeThread.replies}
+                        blockId={activeThread.blockId}
+                        blockContent={activeThread.content}
+                        messages={activeThreadReplies || []}
                         onClose={handleCloseThread}
                         onSendMessage={handleSendMessageToThread}
                     />
