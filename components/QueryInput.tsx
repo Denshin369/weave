@@ -102,7 +102,7 @@ export function QueryInput({
                     </div>
                 )}
 
-                <div className="flex items-end w-full p-4 min-h-[72px]">
+                <div className="flex items-end w-full p-2 md:p-4 min-h-[60px] md:min-h-[72px]">
                     {/* Model Selection - Futuristic Pill Style */}
                     <div className="hidden md:flex items-center gap-1 mr-3 bg-black/5 dark:bg-white/5 p-1 rounded-lg backdrop-blur-sm">
                         <button

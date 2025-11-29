@@ -437,9 +437,12 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
         {/* --- A. Left Sidebar (History/Map) --- */}
         <div className={`
           bg-gray-50 dark:bg-[#1e1e1e] border-r border-gray-200 dark:border-gray-800 flex flex-col z-40
-          md:flex md:w-64 md:relative md:translate-x-0
-          fixed inset-0 w-3/4 shadow-2xl transition-transform duration-300
-          ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
+          transition-transform duration-300
+          /* Mobile */
+          fixed inset-y-0 left-0 w-3/4 shadow-2xl
+          ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}
+          /* Desktop */
+          md:translate-x-0 md:static md:w-64 md:shadow-none
         `}>
           {/* Mobile Close Button */}
           <div className="md:hidden p-2 flex justify-end border-b border-gray-200 dark:border-gray-800">
@@ -532,8 +535,9 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
         {activeThreadId && (
           <div className={`
             bg-white dark:bg-[#1e1e1e] border-l border-gray-200 dark:border-gray-800 z-50 shadow-2xl
-            md:w-[400px] md:relative md:block
             fixed inset-0 w-full h-full flex flex-col animate-in slide-in-from-right
+            /* Desktop */
+            md:static md:w-[400px] md:shadow-none md:animate-none
           `}>
             <ThreadPanel
               blockId={activeThreadId}
