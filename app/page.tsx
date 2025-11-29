@@ -17,7 +17,7 @@ import {
   updateSessionTitle,
   ChatSession
 } from '@/utils/sessionManager';
-import { Plus, MessageSquare, Trash2, LogOut, Settings } from 'lucide-react';
+import { Plus, MessageSquare, Trash2, LogOut, Settings, Menu, ArrowLeft } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import { User } from '@supabase/supabase-js';
 import { SettingsModal } from '@/components/SettingsModal';
@@ -315,6 +315,7 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
     onThreadClose: () => setActiveThread(null)
   });
 
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [sidebarMode, setSidebarMode] = useState<'map' | 'history'>('map');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
@@ -430,10 +431,24 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
 
   return (
     <>
-      <StructuredChatLayout
-        leftColumn={
+      <div className="flex h-screen overflow-hidden bg-white dark:bg-[#191919] relative">
+
+        {/* --- A. Left Sidebar (History/Map) --- */}
+        <div className={`
+          bg-gray-50 dark:bg-[#1e1e1e] border-r border-gray-200 dark:border-gray-800 flex flex-col z-40
+          md:flex md:w-64 md:relative md:translate-x-0
+          fixed inset-0 w-3/4 shadow-2xl transition-transform duration-300
+          ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
+        `}>
+          {/* Mobile Close Button */}
+          <div className="md:hidden p-2 flex justify-end border-b border-gray-200 dark:border-gray-800">
+            <button onClick={() => setIsMobileMenuOpen(false)} className="p-2 text-gray-500 dark:text-gray-400 flex items-center gap-1">
+              <ArrowLeft size={20} /> <span className="text-sm">閉じる</span>
+            </button>
+          </div>
+
           <div className="flex flex-col h-full">
-            {/* タブヘッダー */}
+            {/* Tab Header */}
             <div className="flex border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-[#1e1e1e]">
               <button
                 onClick={() => setSidebarMode('map')}
@@ -455,52 +470,81 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
               </button>
             </div>
 
-            {/* コンテンツ */}
+            {/* Content */}
             <div className="flex-1 overflow-y-auto">
               <SidebarContent />
             </div>
 
-            {/* 保存インジケータ */}
+            {/* Save Indicator */}
             {isSaving && (
               <div className="p-1 bg-yellow-100 text-yellow-800 text-xs text-center">
                 Saving...
               </div>
             )}
           </div>
-        }
-        centerColumn={
-          <div className="flex flex-col h-full relative">
-            <div className="flex-1 overflow-y-auto pb-32">
-              <MessageStream
-                messages={messages}
-                activeBlockId={activeThread?.blockId ?? null}
-                onThreadOpen={(blockId, content) => setActiveThread({ blockId, content })}
-              />
-            </div>
-            {/* Input Area */}
-            <div className="absolute bottom-0 left-0 w-full p-4 bg-gradient-to-t from-white via-white to-transparent dark:from-[#191919] dark:via-[#191919]">
-              <div className="max-w-3xl mx-auto">
-                <QueryInput
-                  onSubmit={(text) => handleMainSubmit(text)}
-                  placeholder="続きを書く / 質問する..."
-                />
-              </div>
+        </div>
+
+        {/* Mobile Backdrop */}
+        {isMobileMenuOpen && (
+          <div
+            className="fixed inset-0 bg-black/50 z-30 md:hidden backdrop-blur-sm"
+            onClick={() => setIsMobileMenuOpen(false)}
+          />
+        )}
+
+        {/* --- B. Center Column (Main Chat) --- */}
+        <div className="flex-1 flex flex-col w-full min-w-0 bg-white dark:bg-[#191919] relative">
+
+          {/* Mobile Header */}
+          <div className="md:hidden h-14 border-b border-gray-200 dark:border-gray-800 flex items-center px-4 bg-white dark:bg-[#1e1e1e] flex-shrink-0 justify-between">
+            <div className="flex items-center">
+              <button onClick={() => setIsMobileMenuOpen(true)} className="p-2 -ml-2 text-gray-600 dark:text-gray-300">
+                <Menu />
+              </button>
+              <span className="ml-2 font-bold text-gray-700 dark:text-gray-200 truncate max-w-[200px]">
+                {sessionList.find(s => s.id === sessionId)?.title || "Block Chat"}
+              </span>
             </div>
           </div>
-        }
-        rightColumn={
-          activeThreadId ? (
+
+          {/* Main Chat Area */}
+          <div className="flex-1 overflow-y-auto pb-32">
+            <MessageStream
+              messages={messages}
+              activeBlockId={activeThread?.blockId ?? null}
+              onThreadOpen={(blockId, content) => setActiveThread({ blockId, content })}
+            />
+          </div>
+
+          {/* Input Form */}
+          <div className="absolute bottom-0 left-0 w-full p-4 bg-gradient-to-t from-white via-white to-transparent dark:from-[#191919] dark:via-[#191919]">
+            <div className="max-w-3xl mx-auto">
+              <QueryInput
+                onSubmit={(text) => handleMainSubmit(text)}
+                placeholder="続きを書く / 質問する..."
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* --- C. Right Sidebar (Thread Panel) --- */}
+        {activeThreadId && (
+          <div className={`
+            bg-white dark:bg-[#1e1e1e] border-l border-gray-200 dark:border-gray-800 z-50 shadow-2xl
+            md:w-[400px] md:relative md:block
+            fixed inset-0 w-full h-full flex flex-col animate-in slide-in-from-right
+          `}>
             <ThreadPanel
               blockId={activeThreadId}
               blockContent={activeThread?.content || ""}
               messages={activeThreadReplies || []}
-              onClose={handleCloseThread}
+              onClose={() => setActiveThread(null)}
               onSendMessage={handleSendMessageToThread}
             />
-          ) : null
-        }
-        showRightColumn={!!activeThreadId}
-      />
+          </div>
+        )}
+
+      </div>
       <SettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
