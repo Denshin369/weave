@@ -104,7 +104,7 @@ export function QueryInput({
 
                 <div className="flex items-end w-full p-4 min-h-[72px]">
                     {/* Model Selection - Futuristic Pill Style */}
-                    <div className="flex items-center gap-1 mr-3 bg-black/5 dark:bg-white/5 p-1 rounded-lg backdrop-blur-sm">
+                    <div className="hidden md:flex items-center gap-1 mr-3 bg-black/5 dark:bg-white/5 p-1 rounded-lg backdrop-blur-sm">
                         <button
                             type="button"
                             onClick={() => setSelectedModel("gemini-2.5-flash")}
@@ -128,6 +128,14 @@ export function QueryInput({
                             Pro
                         </button>
                     </div>
+                    {/* Mobile Model Indicator (Icon only) */}
+                    <button
+                        type="button"
+                        onClick={() => setSelectedModel(prev => prev === "gemini-2.5-flash" ? "gemini-2.0-flash-exp" : "gemini-2.5-flash")}
+                        className="md:hidden p-2 mr-1 text-gray-500 dark:text-gray-400"
+                    >
+                        {selectedModel === "gemini-2.5-flash" ? <Zap size={18} /> : <Sparkles size={18} />}
+                    </button>
                     {/* Attachment Button */}
                     <button
                         type="button"

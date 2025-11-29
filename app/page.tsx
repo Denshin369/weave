@@ -372,10 +372,10 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
           <div className="p-4">
             <button
               onClick={onNewChat}
-              className="w-full py-2 px-4 bg-blue-600 text-white rounded shadow hover:bg-blue-700 flex items-center justify-center gap-2 mb-4 transition-colors"
+              className="w-full py-3 px-4 bg-blue-600 text-white rounded-lg shadow-md hover:bg-blue-700 flex items-center justify-center gap-2 mb-6 transition-all active:scale-95"
             >
-              <Plus size={16} />
-              <span>New Chat</span>
+              <Plus size={18} />
+              <span className="font-medium">New Chat</span>
             </button>
 
             <div className="space-y-2">
