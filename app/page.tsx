@@ -400,9 +400,10 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
                   </div>
                   <button
                     onClick={(e) => onDeleteSession(session.id, e)}
-                    className="opacity-0 group-hover:opacity-100 p-1 text-gray-400 hover:text-red-500 transition-opacity"
+                    className="p-2 text-gray-400 hover:text-red-500 transition-colors md:opacity-0 md:group-hover:opacity-100"
+                    title="削除"
                   >
-                    <Trash2 size={14} />
+                    <Trash2 size={18} />
                   </button>
                 </div>
               ))}
@@ -411,17 +412,17 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
           <div className="p-4 border-t border-gray-200 dark:border-gray-800">
             <button
               onClick={() => setIsSettingsOpen(true)}
-              className="w-full py-2 px-4 text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-[#2d2d2d] rounded flex items-center justify-center gap-2 mb-2 transition-colors"
+              className="w-full py-3 px-4 text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-[#2d2d2d] rounded-lg flex items-center justify-center gap-2 mb-2 transition-colors active:bg-gray-200 dark:active:bg-[#333]"
             >
-              <Settings size={16} />
-              <span>Settings</span>
+              <Settings size={20} />
+              <span className="font-medium">Settings</span>
             </button>
             <button
               onClick={onLogout}
-              className="w-full py-2 px-4 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded flex items-center justify-center gap-2 transition-colors"
+              className="w-full py-3 px-4 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg flex items-center justify-center gap-2 transition-colors active:bg-red-100 dark:active:bg-red-900/30"
             >
-              <LogOut size={16} />
-              <span>Logout</span>
+              <LogOut size={20} />
+              <span className="font-medium">Logout</span>
             </button>
           </div>
         </div>
