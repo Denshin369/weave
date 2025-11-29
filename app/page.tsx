@@ -438,10 +438,8 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
         <div className={`
           bg-gray-50 dark:bg-[#1e1e1e] border-r border-gray-200 dark:border-gray-800 flex flex-col z-40
           transition-transform duration-300
-          /* Mobile */
           fixed inset-y-0 left-0 w-3/4 shadow-2xl
           ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}
-          /* Desktop */
           md:translate-x-0 md:static md:w-64 md:shadow-none
         `}>
           {/* Mobile Close Button */}
@@ -536,7 +534,6 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
           <div className={`
             bg-white dark:bg-[#1e1e1e] border-l border-gray-200 dark:border-gray-800 z-50 shadow-2xl
             fixed inset-0 w-full h-full flex flex-col animate-in slide-in-from-right
-            /* Desktop */
             md:static md:w-[400px] md:shadow-none md:animate-none
           `}>
             <ThreadPanel
