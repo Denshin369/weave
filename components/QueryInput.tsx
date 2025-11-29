@@ -102,7 +102,7 @@ export function QueryInput({
                     </div>
                 )}
 
-                <div className="flex items-end w-full p-2 md:p-4 min-h-[60px] md:min-h-[72px]">
+                <div className="flex items-end w-full p-2 min-h-[44px]">
                     {/* Model Selection - Futuristic Pill Style */}
                     <div className="hidden md:flex items-center gap-1 mr-3 bg-black/5 dark:bg-white/5 p-1 rounded-lg backdrop-blur-sm">
                         <button
@@ -168,7 +168,7 @@ export function QueryInput({
                         placeholder={placeholder}
                         disabled={isLoading}
                         rows={1}
-                        className="flex-1 px-3 py-2.5 bg-transparent resize-none focus:outline-none max-h-[200px] overflow-y-auto text-[#1f1f1f] placeholder-[#9B9A97] dark:text-[#e3e3e3] dark:placeholder-[#707070]"
+                        className="flex-1 w-full px-3 py-3 bg-transparent resize-none focus:outline-none max-h-[200px] overflow-y-auto text-[#1f1f1f] placeholder-[#9B9A97] dark:text-[#e3e3e3] dark:placeholder-[#707070] min-h-[44px]"
                         onCompositionStart={() => setIsComposing(true)}
                         onCompositionEnd={() => setIsComposing(false)}
                         onKeyDown={(e) => {

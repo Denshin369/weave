@@ -21,6 +21,7 @@ import { Plus, MessageSquare, Trash2, LogOut, Settings, Menu, ArrowLeft } from '
 import { createClient } from '@/utils/supabase/client';
 import { User } from '@supabase/supabase-js';
 import { SettingsModal } from '@/components/SettingsModal';
+import { ConfirmationModal } from '@/components/ConfirmationModal';
 
 export default function Home() {
   const [user, setUser] = useState<User | null>(null);
@@ -38,6 +39,10 @@ export default function Home() {
 
   // 保存中フラグ
   const [isSaving, setIsSaving] = useState(false);
+
+  // 削除確認モーダル用
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [sessionToDelete, setSessionToDelete] = useState<string | null>(null);
 
   // --- 認証状態の監視 ---
   useEffect(() => {
@@ -152,22 +157,34 @@ export default function Home() {
     }
   };
 
-  const handleDeleteSession = async (sessionId: string, e: React.MouseEvent) => {
+  const handleDeleteClick = (sessionId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!confirm("このチャットを削除しますか？")) return;
+    setSessionToDelete(sessionId);
+    setDeleteModalOpen(true);
+  };
 
-    await deleteSession(sessionId);
+  const handleConfirmDelete = async () => {
+    if (!sessionToDelete) return;
+
+    try {
+      await deleteSession(sessionToDelete);
+    } catch (error) {
+      console.error("Failed to delete session:", error);
+      alert("削除に失敗しました。もう一度お試しください。");
+      return;
+    }
 
     const list = await getSessionList();
     setSessionList(list);
 
-    if (currentSessionId === sessionId) {
+    if (currentSessionId === sessionToDelete) {
       if (list.length > 0) {
         await switchSession(list[0].id);
       } else {
         await handleNewChat();
       }
     }
+    setSessionToDelete(null);
   };
 
   // タイトル更新ロジック (ラッパー)
@@ -251,12 +268,21 @@ export default function Home() {
           setThreads={setThreads}
           onNewChat={handleNewChat}
           onSwitchSession={switchSession}
-          onDeleteSession={handleDeleteSession}
+          onDeleteSession={handleDeleteClick}
           onLogout={handleLogout}
           onTitleUpdate={handleTitleUpdate}
           isSaving={isSaving}
         />
       )}
+      <ConfirmationModal
+        isOpen={deleteModalOpen}
+        onClose={() => setDeleteModalOpen(false)}
+        onConfirm={handleConfirmDelete}
+        title="チャットの削除"
+        message="このチャットを削除してもよろしいですか？この操作は取り消せません。"
+        confirmText="削除する"
+        isDangerous={true}
+      />
     </div>
   );
 }
@@ -432,7 +458,7 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
 
   return (
     <>
-      <div className="flex h-screen overflow-hidden bg-white dark:bg-[#191919] relative">
+      <div className="flex h-screen overflow-hidden bg-white dark:bg-[#191919] relative w-full">
 
         {/* --- A. Left Sidebar (History/Map) --- */}
         <div className={`
@@ -520,7 +546,7 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
 
           {/* Input Form */}
           <div className="absolute bottom-0 left-0 w-full p-4 bg-gradient-to-t from-white via-white to-transparent dark:from-[#191919] dark:via-[#191919]">
-            <div className="max-w-3xl mx-auto">
+            <div className="max-w-3xl mx-auto w-full">
               <QueryInput
                 onSubmit={(text) => handleMainSubmit(text)}
                 placeholder="続きを書く / 質問する..."

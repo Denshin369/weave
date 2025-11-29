@@ -116,8 +116,27 @@ export const loadSessionData = async (sessionId: string): Promise<SessionData | 
 
 // --- 削除 ---
 export const deleteSession = async (sessionId: string) => {
-    // session_dataはcascade設定で勝手に消えるはずですが、念のため
-    await supabase.from('sessions').delete().eq('id', sessionId);
+    // 1. まず関連データを削除 (Cascadeがない場合の保険)
+    const { error: dataError } = await supabase
+        .from('session_data')
+        .delete()
+        .eq('session_id', sessionId);
+
+    if (dataError) {
+        console.error('Error deleting session data:', dataError);
+        throw new Error(`Failed to delete session data: ${dataError.message}`);
+    }
+
+    // 2. セッション本体を削除
+    const { error: sessionError } = await supabase
+        .from('sessions')
+        .delete()
+        .eq('id', sessionId);
+
+    if (sessionError) {
+        console.error('Error deleting session:', sessionError);
+        throw new Error(`Failed to delete session: ${sessionError.message}`);
+    }
 };
 
 // --- タイトル更新用ユーティリティ ---

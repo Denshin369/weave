@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { X, Save, Key } from 'lucide-react';
+import { X, Save, Key, Moon, Sun, Monitor } from 'lucide-react';
+import { useTheme } from 'next-themes';
 
 interface SettingsModalProps {
     isOpen: boolean;
@@ -8,6 +9,13 @@ interface SettingsModalProps {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
     const [apiKey, setApiKey] = useState('');
+    const { theme, setTheme } = useTheme();
+    const [mounted, setMounted] = useState(false);
+
+    // クライアントサイドでのみレンダリングを確認
+    useEffect(() => {
+        setMounted(true);
+    }, []);
 
     // 開いたときに既存のキーを読み込む
     useEffect(() => {
@@ -36,14 +44,59 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 <div className="flex justify-between items-center mb-4">
                     <h2 className="text-xl font-bold flex items-center gap-2 text-gray-800 dark:text-gray-100">
                         <Key className="text-blue-600" />
-                        API設定
+                        設定
                     </h2>
                     <button onClick={onClose} className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200">
                         <X size={24} />
                     </button>
                 </div>
 
-                <div className="space-y-4">
+                <div className="space-y-6">
+                    {/* テーマ設定 */}
+                    <div>
+                        <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2 flex items-center gap-2">
+                            <Monitor size={16} />
+                            外観設定
+                        </h3>
+                        {mounted && (
+                            <div className="flex bg-gray-100 dark:bg-[#252525] p-1 rounded-lg">
+                                <button
+                                    onClick={() => setTheme('light')}
+                                    className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-md text-sm transition-colors ${theme === 'light'
+                                        ? 'bg-white dark:bg-[#333] text-blue-600 shadow-sm'
+                                        : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+                                        }`}
+                                >
+                                    <Sun size={16} />
+                                    ライト
+                                </button>
+                                <button
+                                    onClick={() => setTheme('dark')}
+                                    className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-md text-sm transition-colors ${theme === 'dark'
+                                        ? 'bg-white dark:bg-[#333] text-blue-600 shadow-sm'
+                                        : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+                                        }`}
+                                >
+                                    <Moon size={16} />
+                                    ダーク
+                                </button>
+                                <button
+                                    onClick={() => setTheme('system')}
+                                    className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-md text-sm transition-colors ${theme === 'system'
+                                        ? 'bg-white dark:bg-[#333] text-blue-600 shadow-sm'
+                                        : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+                                        }`}
+                                >
+                                    <Monitor size={16} />
+                                    自動
+                                </button>
+                            </div>
+                        )}
+                    </div>
+
+                    <hr className="border-gray-200 dark:border-gray-700" />
+
+                    {/* API設定 */}
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                             Gemini API Key
