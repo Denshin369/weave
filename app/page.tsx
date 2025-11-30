@@ -27,6 +27,7 @@ import { processImage } from '@/lib/image-utils';
 import { toast } from 'sonner';
 import { Skeleton } from '@/components/Skeleton';
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { UserMenu } from '@/components/UserMenu';
 
 export default function Home() {
   const [user, setUser] = useState<User | null>(null);
@@ -734,7 +735,7 @@ ${contextBlock}
               )}
             </div>
           </div>
-          <div className="border-t bg-white dark:bg-gray-950 p-3">
+          <div className="border-t bg-white dark:bg-gray-950 p-3 md:hidden">
             {/* A. ユーザー情報 (Googleアイコン + メアド) */}
             {user && (
               <div className="flex items-center gap-3 mb-3 px-2">
@@ -867,6 +868,18 @@ ${contextBlock}
           transition-all duration-300 ease-in-out
           ${isSidebarOpen ? 'md:pl-80' : 'md:pl-0'}
         `}>
+
+          {/* User Menu (Desktop Only) */}
+          <div className="hidden md:block absolute top-3 right-6 z-20">
+            {user && (
+              <UserMenu
+                user={user}
+                hasCustomKey={hasCustomKey}
+                onOpenSettings={() => setIsSettingsOpen(true)}
+                onLogout={onLogout}
+              />
+            )}
+          </div>
 
           {/* Header (Always visible) */}
           <div className="h-14 border-b border-gray-200 dark:border-gray-800 flex items-center px-4 bg-white dark:bg-[#1e1e1e] flex-shrink-0 justify-between">
