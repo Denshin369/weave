@@ -23,6 +23,9 @@ import { createClient } from '@/utils/supabase/client';
 import { User } from '@supabase/supabase-js';
 import { SettingsModal } from '@/components/SettingsModal';
 import { ConfirmationModal } from '@/components/ConfirmationModal';
+import { processImage } from '@/lib/image-utils';
+import { toast } from 'sonner';
+import { Skeleton } from '@/components/Skeleton';
 
 export default function Home() {
   const [user, setUser] = useState<User | null>(null);
@@ -32,6 +35,8 @@ export default function Home() {
   // --- State定義 ---
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
   const [sessionList, setSessionList] = useState<ChatSession[]>([]);
+  const [isLoadingSessions, setIsLoadingSessions] = useState(true);
+  const [selectedModel, setSelectedModel] = useState<string>('gemini-2.5-flash');
 
   // コンテンツState (Supabase移行に伴い、ここで管理)
   const [messages, setMessages] = useState<Message[]>([]);
@@ -68,8 +73,16 @@ export default function Home() {
     if (!user) return;
 
     const init = async () => {
+      setIsLoadingSessions(true);
       const list = await getSessionList();
       setSessionList(list);
+      setIsLoadingSessions(false);
+
+      // Load saved model
+      const savedModel = localStorage.getItem('user_gemini_model');
+      if (savedModel) {
+        setSelectedModel(savedModel);
+      }
 
       if (list.length > 0) {
         // 最新のセッションをロード
@@ -198,7 +211,9 @@ export default function Home() {
       await deleteSession(sessionToDelete);
     } catch (error) {
       console.error("Failed to delete session:", error);
-      alert("削除に失敗しました。もう一度お試しください。");
+      toast.error("削除に失敗しました", {
+        description: "もう一度お試しください。"
+      });
       return;
     }
 
@@ -226,7 +241,11 @@ export default function Home() {
   };
 
   if (loading) {
-    return <div className="flex h-screen items-center justify-center">Loading...</div>;
+    return (
+      <div className="flex h-screen items-center justify-center bg-white dark:bg-[#191919]">
+        <div className="animate-spin h-10 w-10 border-4 border-blue-500 border-t-transparent rounded-full"></div>
+      </div>
+    );
   }
 
   if (!user) {
@@ -301,6 +320,9 @@ export default function Home() {
           onTitleUpdate={handleTitleUpdate}
           isSaving={isSaving}
           onUpdateSessionList={updateLocalSessionList}
+          isLoadingSessions={isLoadingSessions}
+          selectedModel={selectedModel}
+          onModelChange={setSelectedModel}
         />
       )}
       <ConfirmationModal
@@ -334,6 +356,9 @@ interface ContainerProps {
   onTitleUpdate: (prompt: string) => void;
   isSaving: boolean;
   onUpdateSessionList: (sessionId: string, lastModified: string) => void;
+  isLoadingSessions: boolean;
+  selectedModel: string;
+  onModelChange: (model: string) => void;
 }
 
 const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
@@ -351,7 +376,10 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
   onLogout,
   onTitleUpdate,
   isSaving,
-  onUpdateSessionList
+  onUpdateSessionList,
+  isLoadingSessions,
+  selectedModel,
+  onModelChange
 }) => {
   const {
     blocks,
@@ -372,6 +400,42 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
     onSave: (updatedThreads) => handleThreadSave(updatedThreads)
   });
 
+  // ★リサイズ用のState
+  const [sidebarWidth, setSidebarWidth] = useState(600); // 初期幅 600px
+  const [isResizing, setIsResizing] = useState(false);
+
+  // ★ドラッグ処理のロジック
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!isResizing) return;
+
+      // 右端からの距離 = 新しい幅
+      const newWidth = window.innerWidth - e.clientX;
+
+      // 最小300px, 最大画面の80% などの制限をかけると安全
+      if (newWidth > 300 && newWidth < window.innerWidth * 0.8) {
+        setSidebarWidth(newWidth);
+      }
+    };
+
+    const handleMouseUp = () => {
+      setIsResizing(false);
+      document.body.style.cursor = 'default'; // カーソルを戻す
+    };
+
+    if (isResizing) {
+      // ドラッグ中は画面全体でイベントを拾う
+      window.addEventListener('mousemove', handleMouseMove);
+      window.addEventListener('mouseup', handleMouseUp);
+      document.body.style.cursor = 'col-resize'; // カーソルを変更
+    }
+
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isResizing]);
+
   const handleThreadSave = async (updatedThreads: Record<string, any[]>) => {
     if (sessionId) {
       const updatedTime = await saveSessionData(sessionId, {
@@ -384,13 +448,14 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
     }
   };
 
-  const handleThreadMessage = async (userQuery: string, contextBlock: string): Promise<string> => {
+  const handleThreadMessage = async (userQuery: string, contextBlock: string, image?: string | null): Promise<string> => {
     // 現在開いているスレッドIDがない場合は何もしない
     if (!activeThread) return "";
     const blockId = activeThread.blockId;
 
     // 1. ユーザーのメッセージを履歴に追加
-    const userMsg: Message = { role: 'user', content: userQuery };
+    const userContent = userQuery + (image ? "\n[画像添付]" : "");
+    const userMsg: Message = { role: 'user', content: userContent };
 
     setThreads(prev => {
       const currentHistory = prev[blockId] || [];
@@ -414,8 +479,8 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
     try {
       console.log("Starting thread generation for block:", blockId);
       const genAI = getGenAI();
-      // ユーザーの要望によりFlashモデルを使用 (2.5-flash)
-      const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+      // Use state instead of reading localStorage directly
+      const model = genAI.getGenerativeModel({ model: selectedModel });
 
       // プロンプト作成 (システムプロンプト + 文脈 + 質問)
       const finalPrompt = `
@@ -431,7 +496,22 @@ ${contextBlock}
 
       console.log("Sending prompt to Gemini...");
       // ストリーミング送信開始
-      const result = await model.generateContentStream(finalPrompt);
+      let result;
+
+      if (image) {
+        const base64Data = image.split(',')[1];
+        result = await model.generateContentStream([
+          finalPrompt,
+          {
+            inlineData: {
+              data: base64Data,
+              mimeType: "image/jpeg",
+            },
+          },
+        ]);
+      } else {
+        result = await model.generateContentStream(finalPrompt);
+      }
 
       let fullResponse = "";
 
@@ -488,7 +568,7 @@ ${contextBlock}
   const [sidebarMode, setSidebarMode] = useState<'map' | 'history'>('map');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
-  const handleMainSubmit = async (content: string) => {
+  const handleMainSubmit = async (content: string, images: File[] = []) => {
     onTitleUpdate(content);
 
     // ユーザーのメッセージを即座に追加
@@ -529,7 +609,22 @@ ${contextBlock}
         }))
       ] as { role: "user" | "model"; parts: string }[];
 
+      // 画像の処理
+      const processedImages = [];
+      if (images && images.length > 0) {
+        for (const img of images) {
+          const result = await processImage(img);
+          if (result.success && result.data) {
+            processedImages.push({
+              base64: result.data,
+              mimeType: img.type
+            });
+          }
+        }
+      }
+
       let fullResponse = "";
+      // Use state
       await streamChat(content, history, (chunkText) => {
         fullResponse = chunkText; // streamChat returns accumulated text
         setMessages(prev => {
@@ -537,7 +632,7 @@ ${contextBlock}
           updated[aiMessageIndex] = { role: 'model', content: fullResponse };
           return updated;
         });
-      });
+      }, processedImages, selectedModel);
 
       // ストリーミング完了後にも保存 (念のため)
       if (sessionId) {
@@ -588,34 +683,42 @@ ${contextBlock}
             </button>
 
             <div className="space-y-2">
-              {sessionList.map(session => (
-                <div
-                  key={session.id}
-                  onClick={() => onSwitchSession(session.id)}
-                  className={`p-3 rounded cursor-pointer group flex justify-between items-center transition-colors
-                                        ${sessionId === session.id
-                      ? 'bg-white dark:bg-[#2d2d2d] shadow border border-gray-200 dark:border-gray-700 text-blue-600 dark:text-blue-400'
-                      : 'hover:bg-gray-200 dark:hover:bg-[#2d2d2d] text-gray-700 dark:text-gray-300'}
-                                    `}
-                >
-                  <div className="truncate text-sm font-medium flex-1 mr-2">
-                    <div className="flex items-center gap-2">
-                      <MessageSquare size={14} className="opacity-50" />
-                      <span className="truncate">{session.title}</span>
-                    </div>
-                    <div className="text-xs text-gray-400 font-normal mt-1 ml-6">
-                      {new Date(session.last_modified).toLocaleDateString()}
-                    </div>
-                  </div>
-                  <button
-                    onClick={(e) => onDeleteSession(session.id, e)}
-                    className="p-2 text-gray-400 hover:text-red-500 transition-colors md:opacity-0 md:group-hover:opacity-100"
-                    title="削除"
-                  >
-                    <Trash2 size={18} />
-                  </button>
+              {isLoadingSessions ? (
+                <div className="space-y-3 mt-4 px-2">
+                  <Skeleton className="h-10 w-full" />
+                  <Skeleton className="h-10 w-full" />
+                  <Skeleton className="h-10 w-full" />
                 </div>
-              ))}
+              ) : (
+                sessionList.map(session => (
+                  <div
+                    key={session.id}
+                    onClick={() => onSwitchSession(session.id)}
+                    className={`p-3 rounded cursor-pointer group flex justify-between items-center transition-colors
+                                          ${sessionId === session.id
+                        ? 'bg-white dark:bg-[#2d2d2d] shadow border border-gray-200 dark:border-gray-700 text-blue-600 dark:text-blue-400'
+                        : 'hover:bg-gray-200 dark:hover:bg-[#2d2d2d] text-gray-700 dark:text-gray-300'}
+                                      `}
+                  >
+                    <div className="truncate text-sm font-medium flex-1 mr-2">
+                      <div className="flex items-center gap-2">
+                        <MessageSquare size={14} className="opacity-50" />
+                        <span className="truncate">{session.title}</span>
+                      </div>
+                      <div className="text-xs text-gray-400 font-normal mt-1 ml-6">
+                        {new Date(session.last_modified).toLocaleDateString()}
+                      </div>
+                    </div>
+                    <button
+                      onClick={(e) => onDeleteSession(session.id, e)}
+                      className="p-2 text-gray-400 hover:text-red-500 transition-colors md:opacity-0 md:group-hover:opacity-100"
+                      title="削除"
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
           </div>
           <div className="p-4 border-t border-gray-200 dark:border-gray-800">
@@ -731,8 +834,13 @@ ${contextBlock}
           <div className="absolute bottom-0 left-0 w-full p-4 bg-gradient-to-t from-white via-white to-transparent dark:from-[#191919] dark:via-[#191919]">
             <div className="max-w-3xl mx-auto w-full">
               <QueryInput
-                onSubmit={(text) => handleMainSubmit(text)}
-                placeholder="続きを書く / 質問する..."
+                onSubmit={handleMainSubmit}
+                isLoading={false} // TODO: Add loading state if needed
+                currentModel={selectedModel}
+                onModelChange={(model) => {
+                  onModelChange(model);
+                  localStorage.setItem('user_gemini_model', model);
+                }}
               />
             </div>
           </div>
@@ -740,11 +848,22 @@ ${contextBlock}
 
         {/* --- C. Right Sidebar (Thread Panel) --- */}
         {activeThreadId && (
-          <div className={`
+          <div
+            style={{ width: isMobileMenuOpen ? '100%' : sidebarWidth }}
+            className={`
             bg-white dark:bg-[#1e1e1e] border-l border-gray-200 dark:border-gray-800 z-50 shadow-2xl
-            fixed inset-0 w-full h-full flex flex-col animate-in slide-in-from-right
-            md:static md:w-[400px] md:shadow-none md:animate-none
-          `}>
+            fixed inset-0 h-full flex flex-col animate-in slide-in-from-right
+            md:relative md:block md:animate-none
+          `}
+          >
+            {/* ★★★ ここに追加: リサイズ用のハンドル（つまみ） ★★★ */}
+            {/* PC表示の時だけ有効にする (md:block) */}
+            <div
+              onMouseDown={(e) => { e.preventDefault(); setIsResizing(true); }}
+              className="hidden md:block absolute left-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-blue-500 hover:w-1.5 transition-all z-50 -ml-0.5"
+              title="ドラッグして幅を変更"
+            />
+
             <ThreadPanel
               blockId={activeThreadId}
               blockContent={activeThread?.content || ""}

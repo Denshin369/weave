@@ -432,7 +432,7 @@ export async function analyzeContent(content: string): Promise<{
 }
 
 // Multi-modal query types
-export type GeminiModel = "gemini-2.5-flash" | "gemini-3.0-pro" | "gemini-1.5-flash" | "gemini-1.5-pro";
+export type GeminiModel = "gemini-2.5-flash" | "gemini-3.0-pro" | "gemini-1.5-flash" | "gemini-1.5-pro" | "gemini-2.5-pro";
 
 export interface QueryWithImages {
   text: string;
@@ -614,13 +614,14 @@ export async function queryWithMultiModal(query: QueryWithImages): Promise<Query
 export async function streamChat(
   message: string,
   history: { role: "user" | "model"; parts: string }[],
-  onChunk: (text: string) => void
+  onChunk: (text: string) => void,
+  images?: { base64: string; mimeType: string }[],
+  modelName: string = "gemini-2.5-flash"
 ): Promise<string> {
-  console.log("streamChat called with message:", message);
   console.log("streamChat called with message:", message);
   const genAI = getGenAI();
 
-  const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+  const model = genAI.getGenerativeModel({ model: modelName });
   console.log("Model initialized");
 
   try {
@@ -632,7 +633,23 @@ export async function streamChat(
     });
 
     console.log("Sending message stream...");
-    const result = await chat.sendMessageStream(message);
+    let result;
+
+    if (images && images.length > 0) {
+      const parts = [
+        { text: message },
+        ...images.map(img => ({
+          inlineData: {
+            mimeType: img.mimeType,
+            data: img.base64
+          }
+        }))
+      ];
+      result = await chat.sendMessageStream(parts);
+    } else {
+      result = await chat.sendMessageStream(message);
+    }
+
     let fullText = "";
 
     for await (const chunk of result.stream) {
@@ -657,11 +674,12 @@ export async function streamChat(
 export async function streamThreadResponse(
   query: string,
   context: string,
-  onChunk: (text: string) => void
+  onChunk: (text: string) => void,
+  modelName: string = "gemini-2.5-flash"
 ): Promise<string> {
   const genAI = getGenAI();
 
-  const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+  const model = genAI.getGenerativeModel({ model: modelName });
 
   const prompt = `
 ${SYSTEM_PROMPT}

@@ -1,7 +1,11 @@
-import React, { useState } from 'react';
-import { Send, X } from 'lucide-react';
+import React, { useState, useRef } from 'react';
+import { Send, X, Image as ImageIcon } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
+import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 
 import { ThreadReply } from '@/types/chat';
 
@@ -11,7 +15,7 @@ interface ThreadPanelProps {
     messages: ThreadReply[]; // 親から履歴を受け取る
     onClose: () => void;
     // ここでAPIを叩く関数を受け取る
-    onSendMessage: (query: string, context: string) => Promise<string>;
+    onSendMessage: (query: string, context: string, image?: string | null) => Promise<string>;
 }
 
 export const ThreadPanel: React.FC<ThreadPanelProps> = ({
@@ -22,19 +26,32 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
     onSendMessage
 }) => {
     const [input, setInput] = useState('');
-    // const [messages, setMessages] = useState<ThreadMessage[]>([]); // 削除: 親から受け取る
     const [isLoading, setIsLoading] = useState(false);
+    const [selectedImage, setSelectedImage] = useState<string | null>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
+
+    const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onloadend = () => setSelectedImage(reader.result as string);
+        reader.readAsDataURL(file);
+    };
 
     const handleSubmit = async (e?: React.FormEvent) => {
         if (e) e.preventDefault();
-        if (!input.trim() || isLoading) return;
+        if ((!input.trim() && !selectedImage) || isLoading) return;
 
         const userMsg = input;
+        const imageToSend = selectedImage;
+
         setInput('');
+        setSelectedImage(null);
+        if (fileInputRef.current) fileInputRef.current.value = '';
         setIsLoading(true);
 
         try {
-            await onSendMessage(userMsg, blockContent);
+            await onSendMessage(userMsg, blockContent, imageToSend);
         } catch (error) {
             console.error(error);
         } finally {
@@ -67,10 +84,27 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
                             }`}>
                             <div className="markdown-body">
                                 <ReactMarkdown
-                                    remarkPlugins={[remarkGfm]}
+                                    remarkPlugins={[remarkGfm, remarkMath]}
+                                    rehypePlugins={[rehypeKatex]}
                                     components={{
-                                        code: ({ node, ...props }) => <code className="bg-gray-100 dark:bg-gray-700 p-1 rounded" {...props} />,
-                                        pre: ({ node, ...props }) => <pre className="overflow-x-auto bg-gray-100 dark:bg-gray-700 p-2 rounded my-2" {...props} />,
+                                        code({ node, inline, className, children, ...props }: any) {
+                                            const match = /language-(\w+)/.exec(className || '');
+                                            return !inline && match ? (
+                                                <SyntaxHighlighter
+                                                    {...props}
+                                                    style={vscDarkPlus}
+                                                    language={match[1]}
+                                                    PreTag="div"
+                                                    className="rounded-md my-2 !bg-[#1e1e1e]"
+                                                >
+                                                    {String(children).replace(/\n$/, '')}
+                                                </SyntaxHighlighter>
+                                            ) : (
+                                                <code className="bg-gray-100 dark:bg-gray-700 text-red-500 dark:text-red-400 rounded px-1 py-0.5" {...props}>
+                                                    {children}
+                                                </code>
+                                            );
+                                        },
                                         table: ({ node, ...props }) => <div className="overflow-x-auto my-2"><table className="border-collapse border border-gray-300 dark:border-gray-700 w-full text-xs" {...props} /></div>,
                                         th: ({ node, ...props }) => <th className="border border-gray-300 dark:border-gray-700 px-2 py-1 bg-gray-100 dark:bg-gray-800 font-semibold text-left" {...props} />,
                                         td: ({ node, ...props }) => <td className="border border-gray-300 dark:border-gray-700 px-2 py-1" {...props} />,
@@ -87,30 +121,48 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
 
             {/* 入力フォーム */}
             <div className="p-4 bg-white dark:bg-[#1e1e1e] border-t border-gray-200 dark:border-gray-800">
-                <div className="flex gap-2">
+                {/* 画像プレビュー */}
+                {selectedImage && (
+                    <div className="mb-2 relative inline-block">
+                        <img src={selectedImage} alt="Preview" className="h-16 w-auto rounded border border-gray-200 dark:border-gray-700" />
+                        <button
+                            onClick={() => { setSelectedImage(null); if (fileInputRef.current) fileInputRef.current.value = ''; }}
+                            className="absolute -top-2 -right-2 bg-gray-800 text-white rounded-full p-1 hover:bg-black"
+                        >
+                            <X size={12} />
+                        </button>
+                    </div>
+                )}
+
+                <form onSubmit={handleSubmit} className="flex gap-2">
+                    {/* 画像ボタン */}
+                    <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        ref={fileInputRef}
+                        onChange={handleImageSelect}
+                    />
+                    <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="p-2 text-gray-500 hover:text-blue-600 hover:bg-gray-100 dark:hover:bg-gray-800 rounded transition"
+                        title="画像を添付"
+                    >
+                        <ImageIcon size={20} />
+                    </button>
+
                     <input
                         type="text"
                         value={input}
                         onChange={(e) => setInput(e.target.value)}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter' && !e.shiftKey) {
-                                if (e.nativeEvent.isComposing) return;
-                                e.preventDefault();
-                                handleSubmit();
-                            }
-                        }}
-                        placeholder="この部分について質問..."
+                        placeholder="質問を入力..."
                         className="flex-1 border border-gray-300 dark:border-gray-700 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-[#252525] text-gray-900 dark:text-gray-100"
                     />
-                    <button
-                        type="button"
-                        onClick={() => handleSubmit()}
-                        disabled={isLoading}
-                        className="bg-blue-600 text-white p-2 rounded hover:bg-blue-700 disabled:opacity-50"
-                    >
+                    <button type="submit" disabled={isLoading} className="bg-blue-600 text-white p-2 rounded hover:bg-blue-700 disabled:opacity-50">
                         <Send size={18} />
                     </button>
-                </div>
+                </form>
             </div>
         </div>
     );

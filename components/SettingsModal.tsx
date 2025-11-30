@@ -115,6 +115,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                         </p>
                     </div>
 
+
+
                     <div className="flex justify-end gap-2 mt-6">
                         <button
                             onClick={onClose}

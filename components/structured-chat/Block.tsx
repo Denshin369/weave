@@ -1,6 +1,10 @@
 import React, { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
+import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import { Block as BlockType } from '@/types/chat';
 import { MessageSquarePlus } from 'lucide-react';
 
@@ -21,7 +25,8 @@ export const Block: React.FC<BlockProps> = ({ block, isActive, onDeepDive }) => 
 
         switch (block.type) {
             case 'code':
-                return 'bg-gray-900 text-gray-100 p-4 rounded-md font-mono text-sm my-2 overflow-x-auto border-l-4 border-transparent';
+                // Code block styling is handled by SyntaxHighlighter, but we keep the container style
+                return 'my-2 overflow-x-auto border-l-4 border-transparent';
             case 'heading':
                 return 'border-b border-gray-200 dark:border-gray-700 pb-2 mt-6 mb-2 font-bold text-gray-800 dark:text-gray-200 border-l-4 border-transparent';
             default:
@@ -37,8 +42,27 @@ export const Block: React.FC<BlockProps> = ({ block, isActive, onDeepDive }) => 
         >
             <div className="prose dark:prose-invert max-w-none">
                 <ReactMarkdown
-                    remarkPlugins={[remarkGfm]}
+                    remarkPlugins={[remarkGfm, remarkMath]}
+                    rehypePlugins={[rehypeKatex]}
                     components={{
+                        code({ node, inline, className, children, ...props }: any) {
+                            const match = /language-(\w+)/.exec(className || '');
+                            return !inline && match ? (
+                                <SyntaxHighlighter
+                                    {...props}
+                                    style={vscDarkPlus}
+                                    language={match[1]}
+                                    PreTag="div"
+                                    className="rounded-md my-2 !bg-[#1e1e1e]"
+                                >
+                                    {String(children).replace(/\n$/, '')}
+                                </SyntaxHighlighter>
+                            ) : (
+                                <code className="bg-gray-100 dark:bg-gray-800 text-red-500 dark:text-red-400 rounded px-1 py-0.5" {...props}>
+                                    {children}
+                                </code>
+                            );
+                        },
                         table: ({ node, ...props }) => <div className="overflow-x-auto my-4"><table className="border-collapse border border-gray-300 dark:border-gray-700 w-full text-sm" {...props} /></div>,
                         th: ({ node, ...props }) => <th className="border border-gray-300 dark:border-gray-700 px-4 py-2 bg-gray-100 dark:bg-gray-800 font-semibold text-left" {...props} />,
                         td: ({ node, ...props }) => <td className="border border-gray-300 dark:border-gray-700 px-4 py-2" {...props} />,

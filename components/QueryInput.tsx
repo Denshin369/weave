@@ -3,13 +3,16 @@
 import { useState, FormEvent, useRef, useEffect } from "react";
 import { createPreviewUrl, revokePreviewUrl } from "@/lib/image-utils";
 import { Paperclip, Send, X, Zap, Sparkles } from "lucide-react";
+import { ModelToggle } from "./ModelToggle";
 
-type GeminiModel = "gemini-2.5-flash" | "gemini-2.0-flash-exp";
+type GeminiModel = "gemini-2.5-flash" | "gemini-2.5-pro";
 
 interface QueryInputProps {
-    onSubmit: (text: string, images: File[], model?: GeminiModel) => void;
+    onSubmit: (text: string, images: File[], model?: string) => void;
     placeholder?: string;
     isLoading?: boolean;
+    currentModel?: string;
+    onModelChange?: (model: string) => void;
 }
 
 function ImagePreview({ file, onRemove }: { file: File; onRemove: () => void }) {
@@ -46,11 +49,21 @@ export function QueryInput({
     onSubmit,
     placeholder = "Memo Neuronに質問",
     isLoading = false,
+    currentModel = "gemini-2.5-flash",
+    onModelChange
 }: QueryInputProps) {
     const [text, setText] = useState("");
     const [images, setImages] = useState<File[]>([]);
     const [isComposing, setIsComposing] = useState(false);
-    const [selectedModel, setSelectedModel] = useState<GeminiModel>("gemini-2.5-flash");
+    // Local state fallback if no prop provided (though page should provide it)
+    const [localModel, setLocalModel] = useState(currentModel);
+
+    const activeModel = currentModel || localModel;
+    const handleModelChange = (model: string) => {
+        setLocalModel(model);
+        if (onModelChange) onModelChange(model);
+    };
+
     const textareaRef = useRef<HTMLTextAreaElement>(null);
 
     // Auto-resize textarea
@@ -68,7 +81,7 @@ export function QueryInput({
         if (!text.trim() && images.length === 0) {
             return;
         }
-        onSubmit(text, images, selectedModel);
+        onSubmit(text, images, activeModel);
         // Clear form after submission
         setText("");
         setImages([]);
@@ -103,38 +116,21 @@ export function QueryInput({
                 )}
 
                 <div className="flex items-end w-full p-2 min-h-[44px]">
-                    {/* Model Selection - Futuristic Pill Style */}
-                    <div className="hidden md:flex items-center gap-1 mr-3 bg-black/5 dark:bg-white/5 p-1 rounded-lg backdrop-blur-sm">
-                        <button
-                            type="button"
-                            onClick={() => setSelectedModel("gemini-2.5-flash")}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-300 ${selectedModel === "gemini-2.5-flash"
-                                ? "bg-white dark:bg-blue-600 text-blue-600 dark:text-white shadow-sm glow-text"
-                                : "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-                                }`}
-                        >
-                            <Zap size={12} className={selectedModel === "gemini-2.5-flash" ? "fill-current" : ""} />
-                            Flash
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setSelectedModel("gemini-2.0-flash-exp")}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-300 ${selectedModel === "gemini-2.0-flash-exp"
-                                ? "bg-white dark:bg-purple-600 text-purple-600 dark:text-white shadow-sm glow-text"
-                                : "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-                                }`}
-                        >
-                            <Sparkles size={12} className={selectedModel === "gemini-2.0-flash-exp" ? "fill-current" : ""} />
-                            Pro
-                        </button>
+                    {/* Model Selection */}
+                    <div className="hidden md:block mr-3">
+                        <ModelToggle
+                            model={activeModel}
+                            onChange={handleModelChange}
+                        />
                     </div>
+
                     {/* Mobile Model Indicator (Icon only) */}
                     <button
                         type="button"
-                        onClick={() => setSelectedModel(prev => prev === "gemini-2.5-flash" ? "gemini-2.0-flash-exp" : "gemini-2.5-flash")}
+                        onClick={() => handleModelChange(activeModel === "gemini-2.5-flash" ? "gemini-2.5-pro" : "gemini-2.5-flash")}
                         className="md:hidden p-2 mr-1 text-gray-500 dark:text-gray-400"
                     >
-                        {selectedModel === "gemini-2.5-flash" ? <Zap size={18} /> : <Sparkles size={18} />}
+                        {activeModel === "gemini-2.5-flash" ? <Zap size={18} /> : <Sparkles size={18} />}
                     </button>
                     {/* Attachment Button */}
                     <button
