@@ -1,10 +1,11 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
+import { SYSTEM_PROMPT, THREAD_PROMPT_SUFFIX } from '@/utils/prompts';
 // クライアントサイドでのみ初期化（サーバーサイドではundefined）
 // クライアントサイドでのみ初期化（サーバーサイドではundefined）
 // let genAI: GoogleGenerativeAI | null = null; // Removed static initialization
 
-const getGenAI = (): GoogleGenerativeAI => {
+export const getGenAI = (): GoogleGenerativeAI => {
   if (typeof window === "undefined") {
     throw new Error("Gemini API can only be used in the browser");
   }
@@ -431,7 +432,7 @@ export async function analyzeContent(content: string): Promise<{
 }
 
 // Multi-modal query types
-export type GeminiModel = "gemini-2.5-flash" | "gemini-2.0-flash-exp";
+export type GeminiModel = "gemini-2.5-flash" | "gemini-3.0-pro" | "gemini-1.5-flash" | "gemini-1.5-pro";
 
 export interface QueryWithImages {
   text: string;
@@ -648,6 +649,10 @@ export async function streamChat(
   }
 }
 
+
+
+// ...
+
 // スレッド（Focus Thread）用のストリーミング回答生成
 export async function streamThreadResponse(
   query: string,
@@ -659,20 +664,15 @@ export async function streamThreadResponse(
   const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
 
   const prompt = `
-あなたは技術的な質問に答える親切なチューターです。
-ユーザーは、チャット履歴の中の「特定の部分」を引用して質問しています。
+${SYSTEM_PROMPT}
 
---- 引用されているテキスト (ユーザーが注目している部分) ---
+${THREAD_PROMPT_SUFFIX}
+
+--- 引用テキスト ---
 ${context}
--------------------------------------------------------
+-------------------
 
-## ユーザーの質問
-${query}
-
-## 回答への指示
-1. **文脈の理解**: ユーザーの質問は、上記の「引用されているテキスト」に関連するものです。
-2. **知識の活用**: 回答する際は、引用テキストの中身だけでなく、あなたが持っている**一般的な技術知識（Reactやプログラミングの知識など）を自由に使って**、わかりやすく解説してください。
-3. **トーン**: 親しみやすく、簡潔に答えてください。
+ユーザーの質問: ${query}
 `;
 
   try {

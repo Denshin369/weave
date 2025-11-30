@@ -71,7 +71,7 @@ export const saveSessionData = async (
     sessionId: string,
     data: SessionData,
     title?: string // タイトル更新がある場合
-) => {
+): Promise<string | null> => {
     // 1. 中身の更新
     const { error: dataError } = await supabase
         .from('session_data')
@@ -84,7 +84,8 @@ export const saveSessionData = async (
     if (dataError) console.error('Error saving data:', dataError);
 
     // 2. 更新日時（とタイトル）の更新
-    const updatePayload: any = { last_modified: new Date().toISOString() };
+    const now = new Date().toISOString();
+    const updatePayload: any = { last_modified: now };
     if (title) updatePayload.title = title;
 
     const { error: sessionError } = await supabase
@@ -92,7 +93,12 @@ export const saveSessionData = async (
         .update(updatePayload)
         .eq('id', sessionId);
 
-    if (sessionError) console.error('Error updating session meta:', sessionError);
+    if (sessionError) {
+        console.error('Error updating session meta:', sessionError);
+        return null;
+    }
+
+    return now;
 };
 
 // --- データの読み込み ---

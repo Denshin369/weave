@@ -1,12 +1,13 @@
 "use client";
 
+import { SYSTEM_PROMPT, THREAD_PROMPT_SUFFIX } from '@/utils/prompts';
 import React, { useState, useEffect } from "react";
 import { StructuredChatLayout } from "@/components/structured-chat/StructuredChatLayout";
 import { StructureMap } from "@/components/structured-chat/StructureMap";
 import { MessageStream, Message } from "@/components/structured-chat/MessageStream";
 import { ThreadPanel } from "@/components/ThreadPanel";
 import { useStructuredChat } from '@/hooks/useStructuredChat';
-import { streamChat } from '@/lib/gemini';
+import { streamChat, getGenAI } from '@/lib/gemini';
 import { QueryInput } from "@/components/QueryInput";
 import {
   getSessionList,
@@ -39,6 +40,8 @@ export default function Home() {
 
   // 保存中フラグ
   const [isSaving, setIsSaving] = useState(false);
+  // セッションロード完了フラグ (誤って空データを保存しないため)
+  const [isSessionLoaded, setIsSessionLoaded] = useState(false);
 
   // 削除確認モーダル用
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -81,22 +84,41 @@ export default function Home() {
 
   // --- 2. 自動保存 ---
   useEffect(() => {
-    if (!currentSessionId || !user) return;
+    if (!currentSessionId || !user || !isSessionLoaded) return;
 
     const save = async () => {
       setIsSaving(true);
       // ★重要: 配列をJSON文字列に変換して保存
-      await saveSessionData(currentSessionId, {
+      const updatedTime = await saveSessionData(currentSessionId, {
         main_text: JSON.stringify(messages),
         threads
       });
+
+      if (updatedTime) {
+        updateLocalSessionList(currentSessionId, updatedTime);
+      }
+
       setIsSaving(false);
     };
 
     const timer = setTimeout(save, 1000);
     return () => clearTimeout(timer);
 
-  }, [messages, threads, currentSessionId]);
+  }, [messages, threads, currentSessionId, isSessionLoaded]);
+
+  // --- ヘルパー関数 ---
+  const updateLocalSessionList = (sessionId: string, lastModified: string) => {
+    setSessionList(prev => {
+      const targetIndex = prev.findIndex(s => s.id === sessionId);
+      if (targetIndex === -1) return prev;
+
+      const target = { ...prev[targetIndex], last_modified: lastModified };
+      const newList = [...prev];
+      newList.splice(targetIndex, 1); // Remove from current pos
+      newList.unshift(target); // Add to top
+      return newList;
+    });
+  };
 
   // --- アクション関数 ---
 
@@ -130,11 +152,14 @@ export default function Home() {
       setMessages([]);
       setActiveThread(null);
       setThreads({});
+      setThreads({});
       setCurrentSessionId(newSession.id);
+      setIsSessionLoaded(true);
     }
   };
 
   const switchSession = async (sessionId: string) => {
+    setIsSessionLoaded(false); // ロード開始
     setCurrentSessionId(sessionId);
     const data = await loadSessionData(sessionId);
     if (data) {
@@ -154,6 +179,9 @@ export default function Home() {
 
       setThreads(data.threads);
       setActiveThread(null);
+      setThreads(data.threads);
+      setActiveThread(null);
+      setIsSessionLoaded(true); // ロード完了
     }
   };
 
@@ -272,6 +300,7 @@ export default function Home() {
           onLogout={handleLogout}
           onTitleUpdate={handleTitleUpdate}
           isSaving={isSaving}
+          onUpdateSessionList={updateLocalSessionList}
         />
       )}
       <ConfirmationModal
@@ -304,6 +333,7 @@ interface ContainerProps {
   onLogout: () => void;
   onTitleUpdate: (prompt: string) => void;
   isSaving: boolean;
+  onUpdateSessionList: (sessionId: string, lastModified: string) => void;
 }
 
 const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
@@ -320,7 +350,8 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
   onDeleteSession,
   onLogout,
   onTitleUpdate,
-  isSaving
+  isSaving,
+  onUpdateSessionList
 }) => {
   const {
     blocks,
@@ -329,7 +360,6 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
     activeContextBlock,
     handleDeepDive,
     handleCloseThread,
-    handleSendMessageToThread,
     handleJumpToBlock,
   } = useStructuredChat({
     messages,
@@ -338,8 +368,121 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
     setThreads,
     activeThreadId: activeThread?.blockId ?? null,
     onThreadActivate: (id, content) => setActiveThread({ blockId: id, content }),
-    onThreadClose: () => setActiveThread(null)
+    onThreadClose: () => setActiveThread(null),
+    onSave: (updatedThreads) => handleThreadSave(updatedThreads)
   });
+
+  const handleThreadSave = async (updatedThreads: Record<string, any[]>) => {
+    if (sessionId) {
+      const updatedTime = await saveSessionData(sessionId, {
+        main_text: JSON.stringify(messages),
+        threads: updatedThreads
+      });
+      if (updatedTime) {
+        onUpdateSessionList(sessionId, updatedTime);
+      }
+    }
+  };
+
+  const handleThreadMessage = async (userQuery: string, contextBlock: string): Promise<string> => {
+    // 現在開いているスレッドIDがない場合は何もしない
+    if (!activeThread) return "";
+    const blockId = activeThread.blockId;
+
+    // 1. ユーザーのメッセージを履歴に追加
+    const userMsg: Message = { role: 'user', content: userQuery };
+
+    setThreads(prev => {
+      const currentHistory = prev[blockId] || [];
+      return {
+        ...prev,
+        [blockId]: [...currentHistory, userMsg]
+      };
+    });
+
+    // 2. AIの応答準備 (空のメッセージを追加)
+    const aiMsg: Message = { role: 'model', content: '' };
+
+    setThreads(prev => {
+      const currentHistory = prev[blockId] || [];
+      return {
+        ...prev,
+        [blockId]: [...currentHistory, aiMsg]
+      };
+    });
+
+    try {
+      console.log("Starting thread generation for block:", blockId);
+      const genAI = getGenAI();
+      // ユーザーの要望によりFlashモデルを使用 (2.5-flash)
+      const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+
+      // プロンプト作成 (システムプロンプト + 文脈 + 質問)
+      const finalPrompt = `
+${SYSTEM_PROMPT}
+${THREAD_PROMPT_SUFFIX}
+
+--- 引用テキスト ---
+${contextBlock}
+-------------------
+
+ユーザーの質問: ${userQuery}
+`;
+
+      console.log("Sending prompt to Gemini...");
+      // ストリーミング送信開始
+      const result = await model.generateContentStream(finalPrompt);
+
+      let fullResponse = "";
+
+      for await (const chunk of result.stream) {
+        const chunkText = chunk.text();
+        fullResponse += chunkText;
+
+        // 3. ストリーミング受信のたびにStateを更新
+        setThreads(prev => {
+          const currentHistory = prev[blockId];
+          if (!currentHistory) return prev; // 安全策
+
+          // 配列の最後（今追加したAIメッセージ）の中身を書き換える
+          const newHistory = [...currentHistory];
+          newHistory[newHistory.length - 1] = {
+            role: 'model',
+            content: fullResponse
+          };
+
+          return {
+            ...prev,
+            [blockId]: newHistory
+          };
+        });
+      }
+      console.log("Thread generation complete");
+      return fullResponse;
+    } catch (error) {
+      console.error("Thread Error:", error);
+
+      // エラーをUIに表示
+      setThreads(prev => {
+        const currentHistory = prev[blockId];
+        if (!currentHistory) return prev;
+
+        const newHistory = [...currentHistory];
+        // 最後のメッセージ（空のAIメッセージ）をエラーメッセージに置き換え
+        newHistory[newHistory.length - 1] = {
+          role: 'model',
+          content: "エラーが発生しました: " + (error instanceof Error ? error.message : String(error))
+        };
+
+        return {
+          ...prev,
+          [blockId]: newHistory
+        };
+      });
+
+      return "Error occurred";
+    }
+  };
 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [sidebarMode, setSidebarMode] = useState<'map' | 'history'>('map');
@@ -355,17 +498,36 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
     ];
     setMessages(newHistory);
 
+    // ★即時保存 (ユーザーメッセージを確実に保存)
+    if (sessionId) {
+      const updatedTime = await saveSessionData(sessionId, {
+        main_text: JSON.stringify(newHistory),
+        threads
+      });
+      if (updatedTime) {
+        onUpdateSessionList(sessionId, updatedTime);
+      }
+    }
+
     // AIの空メッセージを追加（ここに向けてストリーミングする）
     const aiMessageIndex = newHistory.length;
     const initialAiMsg: Message = { role: 'model', content: '' };
     setMessages(prev => [...prev, initialAiMsg]);
 
+
+
+    // ...
+
     try {
       // 履歴の作成
-      const history = messages.map(m => ({
-        role: m.role,
-        parts: m.content
-      }));
+      const history = [
+        { role: 'user', parts: SYSTEM_PROMPT },
+        { role: 'model', parts: '承知いたしました。その設定で回答します。' },
+        ...messages.map(m => ({
+          role: m.role,
+          parts: m.content
+        }))
+      ] as { role: "user" | "model"; parts: string }[];
 
       let fullResponse = "";
       await streamChat(content, history, (chunkText) => {
@@ -377,6 +539,18 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
         });
       });
 
+      // ストリーミング完了後にも保存 (念のため)
+      if (sessionId) {
+        const finalHistory = [...newHistory, { role: 'model', content: fullResponse }];
+        const updatedTime = await saveSessionData(sessionId, {
+          main_text: JSON.stringify(finalHistory),
+          threads
+        });
+        if (updatedTime) {
+          onUpdateSessionList(sessionId, updatedTime);
+        }
+      }
+
     } catch (error) {
       console.error(error);
     }
@@ -384,10 +558,19 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
 
   const SidebarContent = () => {
     if (sidebarMode === 'map') {
+      // Convert threads record to array for StructureMap
+      const threadArray = Object.entries(threads).map(([blockId, replies]) => ({
+        threadId: blockId,
+        parentBlockId: blockId,
+        parentMessageId: "", // Not strictly needed for map display
+        createdAt: replies[0]?.createdAt || new Date().toISOString(),
+        replies: replies
+      }));
+
       return (
         <StructureMap
           blocks={blocks}
-          threads={[]} // Map doesn't need threads array in new model, or we can convert Record to array if needed
+          threads={threadArray}
           activeBlockId={activeThreadId || null}
           onJumpToBlock={handleJumpToBlock}
         />
@@ -567,7 +750,7 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
               blockContent={activeThread?.content || ""}
               messages={activeThreadReplies || []}
               onClose={() => setActiveThread(null)}
-              onSendMessage={handleSendMessageToThread}
+              onSendMessage={handleThreadMessage}
             />
           </div>
         )}

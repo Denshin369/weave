@@ -49,6 +49,7 @@ export const MessageStream: React.FC<MessageStreamProps> = ({
                                 content={msg.content}
                                 activeBlockId={activeBlockId}
                                 onThreadOpen={onThreadOpen}
+                                messageIndex={index}
                             />
                         </div>
                     )}
@@ -59,18 +60,9 @@ export const MessageStream: React.FC<MessageStreamProps> = ({
 };
 
 // ヘルパーコンポーネント: AIのテキストをブロックに変換して表示
-const AIResponseRenderer = ({ content, activeBlockId, onThreadOpen }: any) => {
-    // Use a stable ID for parsing to ensure consistent block IDs if content doesn't change structure
-    // But here we might want unique IDs per message? 
-    // parseMarkdownToBlocks generates IDs if not provided. 
-    // If we re-parse on every render, IDs might change if they are random.
-    // The parser uses uuidv4 if no ID is present in the markdown (it doesn't persist IDs in markdown text usually).
-    // However, for this app, we rely on block IDs.
-    // If we re-parse, we get new IDs, breaking thread links?
-    // Wait, `parseMarkdownToBlocks` in this project might be simple.
-    // Let's check `lib/markdown-parser.ts`.
-
-    const blocks = useMemo(() => parseMarkdownToBlocks(content), [content]);
+const AIResponseRenderer = ({ content, activeBlockId, onThreadOpen, messageIndex }: any) => {
+    // Use deterministic IDs matching useStructuredChat to ensure thread persistence
+    const blocks = useMemo(() => parseMarkdownToBlocks(content, `msg-${messageIndex}`), [content, messageIndex]);
 
     return (
         <div className="pl-8">

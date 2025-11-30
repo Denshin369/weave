@@ -14,6 +14,7 @@ interface UseStructuredChatProps {
     activeThreadId: string | null;
     onThreadActivate: (blockId: string, content: string) => void;
     onThreadClose: () => void;
+    onSave?: (threads: Record<string, any[]>) => void;
 }
 
 export const useStructuredChat = ({
@@ -23,15 +24,20 @@ export const useStructuredChat = ({
     setThreads,
     activeThreadId,
     onThreadActivate,
-    onThreadClose
+    onThreadClose,
+    onSave
 }: UseStructuredChatProps) => {
     const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
 
     // Parse blocks from all messages for StructureMap
     // We only parse 'model' messages as they contain the structured content
-    const blocks = messages
-        .filter(m => m.role === 'model')
-        .flatMap(m => parseMarkdownToBlocks(m.content));
+    // Parse blocks from all messages for StructureMap
+    // We only parse 'model' messages as they contain the structured content
+    // Use deterministic IDs (msg-{index}) to ensure threads persist across reloads
+    const blocks = messages.flatMap((m, i) => {
+        if (m.role !== 'model') return [];
+        return parseMarkdownToBlocks(m.content, `msg-${i}`);
+    });
 
     const activeThreadReplies = activeThreadId && threads[activeThreadId] ? threads[activeThreadId] : null;
 
@@ -80,6 +86,14 @@ export const useStructuredChat = ({
             [activeThreadId]: updatedReplies
         });
 
+        // 即時保存 (ユーザーメッセージ)
+        if (onSave) {
+            onSave({
+                ...threads,
+                [activeThreadId]: updatedReplies
+            });
+        }
+
         try {
             const aiReplyId = uuidv4();
             const initialAiReply: ThreadReply = {
@@ -105,6 +119,18 @@ export const useStructuredChat = ({
                     };
                 });
             });
+
+            // 即時保存 (AI回答完了後)
+            if (onSave) {
+                // 最新の状態を取得するために再構築する必要がありますが、
+                // ここでは簡略化のために現在のthreadsにAIの完全な回答を追加した形を作ります
+                const finalAiReply = { ...initialAiReply, content: aiResponseText };
+                const finalThreads = {
+                    ...threads,
+                    [activeThreadId]: [...updatedReplies, finalAiReply]
+                };
+                onSave(finalThreads);
+            }
 
             return aiResponseText;
         } catch (error) {
