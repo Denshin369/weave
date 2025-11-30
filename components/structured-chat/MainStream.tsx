@@ -47,6 +47,7 @@ export const MainStream: React.FC<MainStreamProps> = ({
                                 block={block}
                                 isActive={block.blockId === activeBlockId}
                                 onDeepDive={onDeepDive}
+                                threadCount={0}
                             />
                         ))}
                     </div>

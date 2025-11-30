@@ -72,6 +72,7 @@ export const StructuredChatContainer: React.FC<StructuredChatContainerProps> = (
                     messages={messages}
                     activeBlockId={activeThread?.blockId || null}
                     onThreadOpen={handleDeepDive}
+                    threads={threads}
                 />
             }
             rightColumn={
