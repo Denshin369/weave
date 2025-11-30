@@ -12,12 +12,14 @@ interface MessageStreamProps {
     messages: Message[];
     activeBlockId: string | null;
     onThreadOpen: (blockId: string, contextText: string) => void;
+    threads: Record<string, any[]>;
 }
 
 export const MessageStream: React.FC<MessageStreamProps> = ({
     messages,
     activeBlockId,
-    onThreadOpen
+    onThreadOpen,
+    threads
 }) => {
 
     return (
@@ -50,6 +52,7 @@ export const MessageStream: React.FC<MessageStreamProps> = ({
                                 activeBlockId={activeBlockId}
                                 onThreadOpen={onThreadOpen}
                                 messageIndex={index}
+                                threads={threads}
                             />
                         </div>
                     )}
@@ -60,7 +63,7 @@ export const MessageStream: React.FC<MessageStreamProps> = ({
 };
 
 // ヘルパーコンポーネント: AIのテキストをブロックに変換して表示
-const AIResponseRenderer = ({ content, activeBlockId, onThreadOpen, messageIndex }: any) => {
+const AIResponseRenderer = ({ content, activeBlockId, onThreadOpen, messageIndex, threads }: any) => {
     // Use deterministic IDs matching useStructuredChat to ensure thread persistence
     const blocks = useMemo(() => parseMarkdownToBlocks(content, `msg-${messageIndex}`), [content, messageIndex]);
 
@@ -72,6 +75,7 @@ const AIResponseRenderer = ({ content, activeBlockId, onThreadOpen, messageIndex
                     block={block}
                     isActive={block.blockId === activeBlockId}
                     onDeepDive={onThreadOpen}
+                    threadCount={threads?.[block.blockId]?.length || 0}
                 />
             ))}
         </div>

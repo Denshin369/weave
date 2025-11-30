@@ -18,7 +18,7 @@ import {
   updateSessionTitle,
   ChatSession
 } from '@/utils/sessionManager';
-import { Plus, MessageSquare, Trash2, LogOut, Settings, Menu, ArrowLeft } from 'lucide-react';
+import { Plus, MessageSquare, Trash2, LogOut, Settings, Menu, ArrowLeft, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import { User } from '@supabase/supabase-js';
 import { SettingsModal } from '@/components/SettingsModal';
@@ -407,6 +407,8 @@ const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
   // ★リサイズ用のState
   const [sidebarWidth, setSidebarWidth] = useState(600); // 初期幅 600px
   const [isResizing, setIsResizing] = useState(false);
+  // 統一されたサイドバー開閉状態 (デフォルト閉じる)
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   // ★ドラッグ処理のロジック
   useEffect(() => {
@@ -568,7 +570,7 @@ ${contextBlock}
     }
   };
 
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  // const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false); // 削除 (isSidebarOpenに統合)
   const [sidebarMode, setSidebarMode] = useState<'map' | 'history'>('map');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [hasCustomKey, setHasCustomKey] = useState(false);
@@ -801,22 +803,22 @@ ${contextBlock}
 
         {/* --- A. Left Sidebar (History/Map) --- */}
         <div className={`
-          bg-gray-50 dark:!bg-gray-900 border-r border-gray-200 dark:border-gray-800 flex flex-col z-40
+          bg-gray-50 dark:!bg-gray-900 border-r border-gray-200 dark:border-gray-800 flex flex-col z-50
           transition-transform duration-300
-          fixed inset-y-0 left-0 w-3/4 shadow-2xl
-          ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}
-          md:translate-x-0 md:static md:w-64 md:shadow-none
+          fixed inset-y-0 left-0 shadow-2xl
+          w-3/4 md:w-80
+          ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}
         `}>
-          {/* Mobile Close Button */}
-          <div className="md:hidden p-2 flex justify-end border-b border-gray-200 dark:border-gray-800">
-            <button onClick={() => setIsMobileMenuOpen(false)} className="p-2 text-gray-500 dark:text-gray-400 flex items-center gap-1">
-              <ArrowLeft size={20} /> <span className="text-sm">閉じる</span>
+          {/* Menu Button (Replaces Close Button) */}
+          <div className="h-14 flex items-center px-4 border-b border-gray-200 dark:border-gray-800 flex-shrink-0">
+            <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} className="p-2 -ml-2 text-gray-600 dark:text-gray-300">
+              <Menu />
             </button>
           </div>
 
-          <div className="flex flex-col h-full">
+          <div className="flex flex-col h-full overflow-hidden">
             {/* Tab Header */}
-            <div className="flex border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900">
+            <div className="flex border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 flex-shrink-0">
               <button
                 onClick={() => setSidebarMode('map')}
                 className={`flex-1 p-3 text-xs font-bold transition-colors ${sidebarMode === 'map'
@@ -844,31 +846,38 @@ ${contextBlock}
 
             {/* Save Indicator */}
             {isSaving && (
-              <div className="p-1 bg-yellow-100 text-yellow-800 text-xs text-center">
+              <div className="p-1 bg-yellow-100 text-yellow-800 text-xs text-center flex-shrink-0">
                 Saving...
               </div>
             )}
           </div>
         </div>
 
-        {/* Mobile Backdrop */}
-        {isMobileMenuOpen && (
+        {/* Backdrop (Only active on mobile when open) */}
+        {isSidebarOpen && (
           <div
-            className="fixed inset-0 bg-black/50 z-30 md:hidden backdrop-blur-sm"
-            onClick={() => setIsMobileMenuOpen(false)}
+            className="fixed inset-0 bg-black/50 z-30 backdrop-blur-sm md:hidden"
+            onClick={() => setIsSidebarOpen(false)}
           />
         )}
 
         {/* --- B. Center Column (Main Chat) --- */}
-        <div className="flex-1 flex flex-col w-full min-w-0 bg-white dark:bg-[#191919] relative">
+        <div className={`
+          flex-1 flex flex-col w-full min-w-0 bg-white dark:bg-[#191919] relative
+          transition-all duration-300 ease-in-out
+          ${isSidebarOpen ? 'md:pl-80' : 'md:pl-0'}
+        `}>
 
-          {/* Mobile Header */}
-          <div className="md:hidden h-14 border-b border-gray-200 dark:border-gray-800 flex items-center px-4 bg-white dark:bg-[#1e1e1e] flex-shrink-0 justify-between">
+          {/* Header (Always visible) */}
+          <div className="h-14 border-b border-gray-200 dark:border-gray-800 flex items-center px-4 bg-white dark:bg-[#1e1e1e] flex-shrink-0 justify-between">
             <div className="flex items-center">
-              <button onClick={() => setIsMobileMenuOpen(true)} className="p-2 -ml-2 text-gray-600 dark:text-gray-300">
+              <button
+                onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+                className={`p-2 -ml-2 text-gray-600 dark:text-gray-300 ${isSidebarOpen ? 'hidden' : ''}`}
+              >
                 <Menu />
               </button>
-              <span className="ml-2 font-bold text-gray-700 dark:text-gray-200 truncate max-w-[200px]">
+              <span className={`font-bold text-gray-700 dark:text-gray-200 truncate max-w-[200px] ${isSidebarOpen ? 'ml-0' : 'ml-2'}`}>
                 {sessionList.find(s => s.id === sessionId)?.title || "Block Chat"}
               </span>
             </div>
@@ -880,11 +889,17 @@ ${contextBlock}
               messages={messages}
               activeBlockId={activeThread?.blockId ?? null}
               onThreadOpen={(blockId, content) => setActiveThread({ blockId, content })}
+              threads={threads}
             />
           </div>
 
           {/* Input Form */}
-          <div className="absolute bottom-0 left-0 w-full p-4 bg-gradient-to-t from-white via-white to-transparent dark:from-[#191919] dark:via-[#191919]">
+          <div className={`
+            absolute bottom-0 left-0 w-full p-4 z-30
+            bg-gradient-to-t from-white via-white to-transparent dark:from-[#191919] dark:via-[#191919]
+            transition-all duration-300 ease-in-out
+            ${isSidebarOpen ? 'md:pl-80' : 'md:pl-0'}
+          `}>
             <div className="max-w-3xl mx-auto w-full">
               <QueryInput
                 onSubmit={handleMainSubmit}
@@ -902,10 +917,11 @@ ${contextBlock}
         {/* --- C. Right Sidebar (Thread Panel) --- */}
         {activeThreadId && (
           <div
-            style={{ width: isMobileMenuOpen ? '100%' : sidebarWidth }}
+            style={{ '--sidebar-width': `${sidebarWidth}px` } as React.CSSProperties}
             className={`
             bg-white dark:bg-[#1e1e1e] border-l border-gray-200 dark:border-gray-800 z-50 shadow-2xl
             fixed inset-0 h-full flex flex-col animate-in slide-in-from-right
+            w-full md:w-[var(--sidebar-width)]
             md:relative md:block md:animate-none
           `}
           >

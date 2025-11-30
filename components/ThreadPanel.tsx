@@ -6,6 +6,7 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
+import { stripMarkdown } from '@/utils/markdown';
 
 import { ThreadReply } from '@/types/chat';
 
@@ -68,7 +69,7 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
                         Thread on Block
                     </h3>
                     <div className="text-xs text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 p-2 rounded border-l-4 border-blue-500 line-clamp-3 italic">
-                        "{blockContent}"
+                        "{stripMarkdown(blockContent)}"
                     </div>
                 </div>
                 <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">

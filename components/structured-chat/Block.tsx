@@ -6,16 +6,16 @@ import rehypeKatex from 'rehype-katex';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import { Block as BlockType } from '@/types/chat';
-import { MessageSquarePlus } from 'lucide-react';
+import { MessageSquarePlus, MessageSquare } from 'lucide-react';
 
 interface BlockProps {
     block: BlockType;
     isActive?: boolean;
     onDeepDive: (blockId: string, content: string) => void;
+    threadCount: number;
 }
 
-export const Block: React.FC<BlockProps> = ({ block, isActive, onDeepDive }) => {
-    const [isHovered, setIsHovered] = useState(false);
+export const Block: React.FC<BlockProps> = ({ block, isActive, onDeepDive, threadCount }) => {
 
     return (
         <div
@@ -27,8 +27,6 @@ export const Block: React.FC<BlockProps> = ({ block, isActive, onDeepDive }) => 
                     : 'hover:bg-gray-50 border-l-4 border-transparent dark:hover:bg-gray-800'
                 }
             `}
-            onMouseEnter={() => setIsHovered(true)}
-            onMouseLeave={() => setIsHovered(false)}
         >
             <div className="prose dark:prose-invert max-w-none">
                 <ReactMarkdown
@@ -66,24 +64,45 @@ export const Block: React.FC<BlockProps> = ({ block, isActive, onDeepDive }) => 
                 </ReactMarkdown>
             </div>
 
-            {/* Ask Button (Top Right) */}
-            {isHovered && (
+            {/* Thread Badge (Always visible if thread exists) */}
+            {threadCount > 0 && (
+                <button
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        onDeepDive(block.blockId, block.content);
+                    }}
+                    className="
+                        absolute right-3 bottom-3 
+                        flex items-center gap-2 
+                        px-4 py-2 
+                        bg-blue-600 text-white 
+                        dark:bg-blue-500 dark:text-white
+                        text-sm font-bold 
+                        rounded-full shadow-md 
+                        hover:bg-blue-700 dark:hover:bg-blue-400 
+                        hover:scale-105 transition-all 
+                        z-10
+                    "
+                >
+                    <MessageSquare size={18} fill="currentColor" className="opacity-90" />
+                    <span>{threadCount}</span>
+                </button>
+            )}
+
+            {/* Ask Button (Hover only, if no thread) */}
+            {threadCount === 0 && (
                 <button
                     onClick={() => onDeepDive(block.blockId, block.content)}
                     className="absolute right-2 top-2 
                      bg-blue-600 text-white p-2 rounded-full shadow-lg 
                      hover:bg-blue-700 transition-transform hover:scale-110 z-10
-                     flex items-center gap-2 text-xs"
+                     flex items-center gap-2 text-xs
+                     opacity-0 group-hover:opacity-100 transition-opacity duration-200"
                     title="この部分について質問する"
                 >
                     <MessageSquarePlus size={16} />
                     <span className="hidden group-hover:inline pr-1">Ask</span>
                 </button>
-            )}
-
-            {/* Thread Indicator (if thread exists) */}
-            {block.hasThread && (
-                <div className="absolute left-0 top-0 w-1 h-full bg-blue-500 opacity-50" />
             )}
         </div>
     );
