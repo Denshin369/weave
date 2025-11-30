@@ -43,7 +43,7 @@ export interface Block {
     language?: string;      // For code blocks
 }
 
-export type BlockType = 'heading' | 'paragraph' | 'code' | 'list' | 'other';
+export type BlockType = 'section' | 'heading' | 'paragraph' | 'code' | 'list' | 'other';
 
 // 3. Threads Sub-collection (Deep Dive)
 export interface Thread {

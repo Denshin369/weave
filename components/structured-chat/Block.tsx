@@ -17,26 +17,16 @@ interface BlockProps {
 export const Block: React.FC<BlockProps> = ({ block, isActive, onDeepDive }) => {
     const [isHovered, setIsHovered] = useState(false);
 
-    // Style definition based on block type
-    const getStyle = () => {
-        if (isActive) {
-            return 'bg-blue-50 dark:bg-blue-900/20 border-l-4 border-blue-500 shadow-sm ring-1 ring-blue-100 dark:ring-blue-900 my-4 py-4 px-3 rounded-r transition-all duration-300 text-gray-900 dark:text-gray-100';
-        }
-
-        switch (block.type) {
-            case 'code':
-                // Code block styling is handled by SyntaxHighlighter, but we keep the container style
-                return 'my-2 overflow-x-auto border-l-4 border-transparent';
-            case 'heading':
-                return 'border-b border-gray-200 dark:border-gray-700 pb-2 mt-6 mb-2 font-bold text-gray-800 dark:text-gray-200 border-l-4 border-transparent';
-            default:
-                return 'text-gray-700 dark:text-gray-300 leading-relaxed my-2 py-1 px-2 hover:bg-gray-50 dark:hover:bg-gray-800/50 rounded border-l-4 border-transparent transition-colors';
-        }
-    };
-
     return (
         <div
-            className={`relative group transition-all duration-200 ${getStyle()}`}
+            className={`
+                relative group transition-all duration-200 
+                px-4 py-2 rounded-lg my-2
+                ${isActive
+                    ? 'bg-blue-50 border-l-4 border-blue-500 shadow-sm dark:bg-gray-900/50 dark:border-blue-400'
+                    : 'hover:bg-gray-50 border-l-4 border-transparent dark:hover:bg-gray-800'
+                }
+            `}
             onMouseEnter={() => setIsHovered(true)}
             onMouseLeave={() => setIsHovered(false)}
         >
@@ -63,6 +53,10 @@ export const Block: React.FC<BlockProps> = ({ block, isActive, onDeepDive }) => 
                                 </code>
                             );
                         },
+                        h1: ({ node, ...props }) => <h1 className="text-3xl font-bold mt-6 mb-4 pb-2 border-b border-gray-200 dark:border-gray-700 text-gray-900 dark:text-gray-100" {...props} />,
+                        h2: ({ node, ...props }) => <h2 className="text-2xl font-bold mt-5 mb-3 pb-1 border-b border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200" {...props} />,
+                        h3: ({ node, ...props }) => <h3 className="text-xl font-bold mt-4 mb-2 text-gray-800 dark:text-gray-200" {...props} />,
+                        h4: ({ node, ...props }) => <h4 className="text-lg font-bold mt-3 mb-2 text-gray-800 dark:text-gray-200" {...props} />,
                         table: ({ node, ...props }) => <div className="overflow-x-auto my-4"><table className="border-collapse border border-gray-300 dark:border-gray-700 w-full text-sm" {...props} /></div>,
                         th: ({ node, ...props }) => <th className="border border-gray-300 dark:border-gray-700 px-4 py-2 bg-gray-100 dark:bg-gray-800 font-semibold text-left" {...props} />,
                         td: ({ node, ...props }) => <td className="border border-gray-300 dark:border-gray-700 px-4 py-2" {...props} />,
@@ -72,11 +66,11 @@ export const Block: React.FC<BlockProps> = ({ block, isActive, onDeepDive }) => 
                 </ReactMarkdown>
             </div>
 
-            {/* Focus (Deep Dive) Button: Visible on Hover */}
+            {/* Ask Button (Top Right) */}
             {isHovered && (
                 <button
                     onClick={() => onDeepDive(block.blockId, block.content)}
-                    className="absolute right-0 top-0 translate-x-1/2 -translate-y-1/2 
+                    className="absolute right-2 top-2 
                      bg-blue-600 text-white p-2 rounded-full shadow-lg 
                      hover:bg-blue-700 transition-transform hover:scale-110 z-10
                      flex items-center gap-2 text-xs"

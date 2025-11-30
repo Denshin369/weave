@@ -6,91 +6,61 @@ export function parseMarkdownToBlocks(markdown: string, idPrefix?: string): Bloc
     const lines = markdown.split('\n');
 
     let currentBuffer: string[] = [];
-    let bufferStartIndex = 0;
-    let currentIndex = 0;
-
-    let currentType: BlockType = 'paragraph';
     let inCodeBlock = false;
-    let codeBlockLanguage = '';
 
+    // バッファを確定してブロックにする関数
     const flushBuffer = () => {
         if (currentBuffer.length === 0) return;
 
-        const content = currentBuffer.join('\n');
-        const endIndex = bufferStartIndex + content.length;
-
-        if (content.trim()) {
+        const content = currentBuffer.join('\n').trim();
+        if (content) {
             blocks.push({
                 blockId: idPrefix ? `${idPrefix}-block-${blocks.length}` : uuidv4(),
-                type: currentType,
-                content: content.trim(),
-                startIndex: bufferStartIndex,
-                endIndex: endIndex,
+                type: 'section',
+                content: content,
+                startIndex: 0, // Dummy value
+                endIndex: 0,   // Dummy value
                 hasThread: false,
-                language: currentType === 'code' ? codeBlockLanguage : undefined,
-                level: currentType === 'heading' ? (content.match(/^#{1,6}/)?.[0].length || 1) : undefined
             });
         }
         currentBuffer = [];
-        currentType = 'paragraph'; // Reset type
-        codeBlockLanguage = '';
     };
 
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
-        const lineLength = line.length + 1; // +1 for newline
 
-        // Start of buffer logic
-        if (currentBuffer.length === 0) {
-            bufferStartIndex = currentIndex;
-        }
-
-        // 1. Code Block Detection (```)
+        // 1. コードブロック内の判定 (```)
+        // コードブロックの中に # コメント があっても見出しとして扱わないようにするため
         if (line.trim().startsWith('```')) {
-            if (inCodeBlock) {
-                // End of code block
-                currentBuffer.push(line);
-                currentType = 'code';
-                flushBuffer();
-                inCodeBlock = false;
-            } else {
-                // Start of code block
-                flushBuffer(); // Flush previous content
-                inCodeBlock = true;
-                currentType = 'code';
-                codeBlockLanguage = line.trim().replace('```', '');
-                currentBuffer.push(line);
-                bufferStartIndex = currentIndex; // Reset start index for code block
-            }
-            currentIndex += lineLength;
+            inCodeBlock = !inCodeBlock;
+            currentBuffer.push(line);
             continue;
         }
 
         if (inCodeBlock) {
             currentBuffer.push(line);
-            currentIndex += lineLength;
             continue;
         }
 
-        // 2. Heading Detection (# )
-        if (line.match(/^#{1,6}\s/)) {
-            flushBuffer(); // Flush previous paragraph
+        // 2. 見出しの検知 ( #, ##, ### )
+        // 「見出しが来たら、そこまでを前のブロックとして確定し、新しいブロックを始める」
+        if (line.match(/^#{1,3}\s/)) {
+            // 既にバッファに中身があれば（＝前のセクションがあれば）、それを確定する
+            if (currentBuffer.length > 0) {
+                flushBuffer();
+            }
 
+            // 見出し行を新しいバッファの1行目にする
             currentBuffer.push(line);
-            currentType = 'heading';
-            bufferStartIndex = currentIndex;
-            flushBuffer(); // Flush heading immediately as its own block
-
-            currentIndex += lineLength;
             continue;
         }
 
-        // 3. Normal Paragraph
+        // 3. その他の行（本文、リストなど）はバッファに溜める
         currentBuffer.push(line);
-        currentIndex += lineLength;
     }
 
-    flushBuffer(); // Flush remaining buffer
+    // 最後のセクションを確定
+    flushBuffer();
 
     return blocks;
 }
