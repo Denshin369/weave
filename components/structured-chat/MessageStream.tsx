@@ -21,14 +21,14 @@ export const MessageStream: React.FC<MessageStreamProps> = ({
 }) => {
 
     return (
-        <div className="w-full max-w-3xl mx-auto p-6 bg-white dark:bg-[#1e1e1e] min-h-screen pb-32">
+        <div className="w-full max-w-3xl mx-auto p-6 bg-transparent min-h-screen pb-32">
             {messages.map((msg, index) => (
                 <div key={index} className="mb-8">
 
                     {/* --- ユーザーの発言 (右側の吹き出し) --- */}
                     {msg.role === 'user' ? (
                         <div className="flex justify-end">
-                            <div className="bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200 p-4 rounded-2xl rounded-tr-sm max-w-[80%] whitespace-pre-wrap">
+                            <div className="bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-100 p-4 rounded-2xl rounded-tr-sm max-w-[80%] whitespace-pre-wrap">
                                 {msg.content}
                             </div>
                         </div>

@@ -26,6 +26,7 @@ import { ConfirmationModal } from '@/components/ConfirmationModal';
 import { processImage } from '@/lib/image-utils';
 import { toast } from 'sonner';
 import { Skeleton } from '@/components/Skeleton';
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 export default function Home() {
   const [user, setUser] = useState<User | null>(null);
@@ -302,7 +303,7 @@ export default function Home() {
   }
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-white dark:bg-[#191919]">
+    <div className="flex h-screen w-screen overflow-hidden bg-white dark:!bg-gray-950 dark:text-gray-100 relative">
       {currentSessionId && (
         <StructuredChatContainerWithSidebar
           sessionId={currentSessionId}
@@ -672,7 +673,7 @@ ${contextBlock}
       );
     } else {
       return (
-        <div className="flex flex-col h-full bg-gray-50 dark:bg-[#1e1e1e]">
+        <div className="flex flex-col h-full bg-gray-50 dark:!bg-gray-900">
           <div className="p-4">
             <button
               onClick={onNewChat}
@@ -696,8 +697,8 @@ ${contextBlock}
                     onClick={() => onSwitchSession(session.id)}
                     className={`p-3 rounded cursor-pointer group flex justify-between items-center transition-colors
                                           ${sessionId === session.id
-                        ? 'bg-white dark:bg-[#2d2d2d] shadow border border-gray-200 dark:border-gray-700 text-blue-600 dark:text-blue-400'
-                        : 'hover:bg-gray-200 dark:hover:bg-[#2d2d2d] text-gray-700 dark:text-gray-300'}
+                        ? 'bg-white dark:bg-gray-800 shadow border border-gray-200 dark:border-gray-700 text-blue-600 dark:text-blue-400'
+                        : 'hover:bg-gray-200 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300'}
                                       `}
                   >
                     <div className="truncate text-sm font-medium flex-1 mr-2">
@@ -721,21 +722,24 @@ ${contextBlock}
               )}
             </div>
           </div>
-          <div className="p-4 border-t border-gray-200 dark:border-gray-800">
-            <button
-              onClick={() => setIsSettingsOpen(true)}
-              className="w-full py-3 px-4 text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-[#2d2d2d] rounded-lg flex items-center justify-center gap-2 mb-2 transition-colors active:bg-gray-200 dark:active:bg-[#333]"
-            >
-              <Settings size={20} />
-              <span className="font-medium">Settings</span>
-            </button>
-            <button
-              onClick={onLogout}
-              className="w-full py-3 px-4 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg flex items-center justify-center gap-2 transition-colors active:bg-red-100 dark:active:bg-red-900/30"
-            >
-              <LogOut size={20} />
-              <span className="font-medium">Logout</span>
-            </button>
+          <div className="p-4 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between gap-2">
+            <div className="flex-1 flex gap-2">
+              <button
+                onClick={() => setIsSettingsOpen(true)}
+                className="p-2 text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-[#2d2d2d] rounded-lg transition-colors active:bg-gray-200 dark:active:bg-[#333]"
+                title="Settings"
+              >
+                <Settings size={20} />
+              </button>
+              <button
+                onClick={onLogout}
+                className="p-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors active:bg-red-100 dark:active:bg-red-900/30"
+                title="Logout"
+              >
+                <LogOut size={20} />
+              </button>
+            </div>
+            <ThemeToggle />
           </div>
         </div>
       );
@@ -744,11 +748,11 @@ ${contextBlock}
 
   return (
     <>
-      <div className="flex h-screen overflow-hidden bg-white dark:bg-[#191919] relative w-full">
+      <div className="flex h-screen overflow-hidden bg-white dark:bg-gray-950 relative w-full">
 
         {/* --- A. Left Sidebar (History/Map) --- */}
         <div className={`
-          bg-gray-50 dark:bg-[#1e1e1e] border-r border-gray-200 dark:border-gray-800 flex flex-col z-40
+          bg-gray-50 dark:!bg-gray-900 border-r border-gray-200 dark:border-gray-800 flex flex-col z-40
           transition-transform duration-300
           fixed inset-y-0 left-0 w-3/4 shadow-2xl
           ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}
@@ -763,12 +767,12 @@ ${contextBlock}
 
           <div className="flex flex-col h-full">
             {/* Tab Header */}
-            <div className="flex border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-[#1e1e1e]">
+            <div className="flex border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900">
               <button
                 onClick={() => setSidebarMode('map')}
                 className={`flex-1 p-3 text-xs font-bold transition-colors ${sidebarMode === 'map'
-                  ? 'bg-white dark:bg-[#1e1e1e] text-blue-600 border-b-2 border-blue-600'
-                  : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-[#252525]'
+                  ? 'bg-white dark:bg-gray-900 text-blue-600 border-b-2 border-blue-600'
+                  : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
                   }`}
               >
                 DISCUSSION MAP
@@ -776,8 +780,8 @@ ${contextBlock}
               <button
                 onClick={() => setSidebarMode('history')}
                 className={`flex-1 p-3 text-xs font-bold transition-colors ${sidebarMode === 'history'
-                  ? 'bg-white dark:bg-[#1e1e1e] text-blue-600 border-b-2 border-blue-600'
-                  : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-[#252525]'
+                  ? 'bg-white dark:bg-gray-900 text-blue-600 border-b-2 border-blue-600'
+                  : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
                   }`}
               >
                 HISTORY
