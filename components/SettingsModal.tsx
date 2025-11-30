@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { X, Save, Key, Moon, Sun, Monitor } from 'lucide-react';
+import { X, Save, Key, Moon, Sun, Monitor, Loader2, AlertCircle } from 'lucide-react';
 import { useTheme } from 'next-themes';
+import { GoogleGenerativeAI } from "@google/generative-ai";
 
 interface SettingsModalProps {
     isOpen: boolean;
@@ -12,6 +13,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     const { theme, setTheme } = useTheme();
     const [mounted, setMounted] = useState(false);
 
+    // ★追加: 検証用のState
+    const [isValidating, setIsValidating] = useState(false);
+    const [validationError, setValidationError] = useState<string | null>(null);
+
     // クライアントサイドでのみレンダリングを確認
     useEffect(() => {
         setMounted(true);
@@ -20,20 +25,47 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     // 開いたときに既存のキーを読み込む
     useEffect(() => {
         if (isOpen) {
+            setValidationError(null); // エラーリセット
             const savedKey = localStorage.getItem('user_gemini_api_key');
             if (savedKey) setApiKey(savedKey);
         }
     }, [isOpen]);
 
-    const handleSave = () => {
+    const handleSave = async () => {
+        setValidationError(null);
+
+        // 1. キーが空の場合は「削除」なので、テストせず保存して終了
         if (!apiKey.trim()) {
-            // 空なら削除（リセット）
             localStorage.removeItem('user_gemini_api_key');
-        } else {
-            localStorage.setItem('user_gemini_api_key', apiKey.trim());
+            onClose();
+            alert('設定を保存しました（デフォルトキーを使用します）。');
+            return;
         }
-        onClose();
-        alert('設定を保存しました。次回からこのキーが使用されます。');
+
+        // 2. キーがある場合は「接続テスト」を実行
+        setIsValidating(true);
+        try {
+            const genAI = new GoogleGenerativeAI(apiKey.trim());
+            const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" }); // テストは軽いモデルでOK
+
+            // 最小限の生成リクエストを送ってテスト
+            await model.generateContent("test");
+
+            // 3. 成功したら保存
+            localStorage.setItem('user_gemini_api_key', apiKey.trim());
+
+            onClose();
+            alert(`接続確認に成功しました！\n設定を保存しました。`);
+
+        } catch (error: any) {
+            // 4. 失敗したらエラーを表示して閉じない
+            console.error(error);
+            // エラーメッセージを詳細に表示
+            const errorMessage = error?.message || String(error);
+            setValidationError(`エラー: ${errorMessage}`);
+        } finally {
+            setIsValidating(false);
+        }
     };
 
     if (!isOpen) return null;
@@ -98,16 +130,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
                     {/* API設定 */}
                     <div>
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                            Gemini API Key
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1 flex items-center justify-between">
+                            <span className="flex items-center gap-1"><Key size={16} /> Gemini API Key</span>
+                            {apiKey ? (
+                                <span className="text-xs text-green-600 font-bold flex items-center gap-1">
+                                    ✅ 適用中
+                                </span>
+                            ) : (
+                                <span className="text-xs text-gray-400">
+                                    未設定 (デフォルトキー使用)
+                                </span>
+                            )}
                         </label>
                         <input
                             type="password"
                             value={apiKey}
-                            onChange={(e) => setApiKey(e.target.value)}
+                            onChange={(e) => {
+                                setApiKey(e.target.value);
+                                setValidationError(null);
+                            }}
                             placeholder="AIzaSy..."
-                            className="w-full border border-gray-300 dark:border-gray-700 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-[#252525] text-gray-900 dark:text-gray-100"
+                            className={`w-full border rounded px-3 py-2 focus:outline-none focus:ring-2 bg-white dark:bg-[#252525] text-gray-900 dark:text-gray-100 ${validationError
+                                ? 'border-red-500 focus:ring-red-500 ring-1 ring-red-500'
+                                : apiKey
+                                    ? 'border-green-500 ring-1 ring-green-100 focus:ring-blue-500'
+                                    : 'border-gray-300 dark:border-gray-700 focus:ring-blue-500'
+                                }`}
                         />
+
+                        {/* ★ エラーメッセージ表示エリア */}
+                        {validationError && (
+                            <div className="mt-2 text-xs text-red-600 flex items-center gap-1 font-bold animate-pulse">
+                                <AlertCircle size={12} />
+                                {validationError}
+                            </div>
+                        )}
+
                         <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                             ※ キーはブラウザ内にのみ保存され、開発者には送信されません。
                             <br />
@@ -115,21 +173,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                         </p>
                     </div>
 
-
-
                     <div className="flex justify-end gap-2 mt-6">
                         <button
                             onClick={onClose}
                             className="px-4 py-2 text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-[#2d2d2d] rounded"
+                            disabled={isValidating}
                         >
                             キャンセル
                         </button>
                         <button
                             onClick={handleSave}
-                            className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 flex items-center gap-2"
+                            disabled={isValidating}
+                            className={`px-4 py-2 text-white rounded flex items-center gap-2 transition-all ${isValidating ? 'bg-gray-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700'
+                                }`}
                         >
-                            <Save size={18} />
-                            保存する
+                            {isValidating ? (
+                                <>
+                                    <Loader2 size={18} className="animate-spin" />
+                                    確認中...
+                                </>
+                            ) : (
+                                <>
+                                    <Save size={18} />
+                                    保存＆テスト
+                                </>
+                            )}
                         </button>
                     </div>
                 </div>

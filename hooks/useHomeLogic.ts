@@ -595,7 +595,7 @@ export function useHomeLogic() {
     }, [handleSaveMap]);
 
     // 画像を含む質問処理
-    const handleQueryWithImages = useCallback(async (text: string, images: File[], model?: "gemini-2.5-flash" | "gemini-1.5-flash") => {
+    const handleQueryWithImages = useCallback(async (text: string, images: File[], model?: "gemini-2.5-flash" | "gemini-3.0-pro") => {
         setLoading(true);
         setError(null);
 

@@ -306,6 +306,7 @@ export default function Home() {
     <div className="flex h-screen w-screen overflow-hidden bg-white dark:!bg-gray-950 dark:text-gray-100 relative">
       {currentSessionId && (
         <StructuredChatContainerWithSidebar
+          user={user}
           sessionId={currentSessionId}
           sessionList={sessionList}
           messages={messages}
@@ -342,6 +343,7 @@ export default function Home() {
 // --- 内部コンポーネント ---
 
 interface ContainerProps {
+  user: User | null;
   sessionId: string;
   sessionList: ChatSession[];
   messages: Message[];
@@ -363,6 +365,7 @@ interface ContainerProps {
 }
 
 const StructuredChatContainerWithSidebar: React.FC<ContainerProps> = ({
+  user,
   sessionId,
   sessionList,
   messages,
@@ -568,6 +571,13 @@ ${contextBlock}
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [sidebarMode, setSidebarMode] = useState<'map' | 'history'>('map');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [hasCustomKey, setHasCustomKey] = useState(false);
+
+  // 起動時にチェック
+  useEffect(() => {
+    const key = localStorage.getItem('user_gemini_api_key');
+    setHasCustomKey(!!key);
+  }, [isSettingsOpen]);
 
   const handleMainSubmit = async (content: string, images: File[] = []) => {
     onTitleUpdate(content);
@@ -722,24 +732,63 @@ ${contextBlock}
               )}
             </div>
           </div>
-          <div className="p-4 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between gap-2">
-            <div className="flex-1 flex gap-2">
+          <div className="border-t bg-white dark:bg-gray-950 p-3">
+            {/* A. ユーザー情報 (Googleアイコン + メアド) */}
+            {user && (
+              <div className="flex items-center gap-3 mb-3 px-2">
+                {/* アバター画像 */}
+                <img
+                  src={user.user_metadata.avatar_url}
+                  alt="User"
+                  className="w-8 h-8 rounded-full border border-gray-200"
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="text-xs font-bold text-gray-700 dark:text-gray-200 truncate">
+                    {user.user_metadata.full_name || "User"}
+                  </div>
+                  <div className="text-[10px] text-gray-500 truncate">
+                    {user.email}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* B. APIキーの状態表示 */}
+            <div className="mb-2 px-2">
+              {hasCustomKey ? (
+                <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-green-100 text-green-700 text-[10px] font-medium border border-green-200">
+                  <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
+                  Custom Key Active
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-gray-100 text-gray-500 text-[10px] border border-gray-200">
+                  <span className="w-1.5 h-1.5 rounded-full bg-gray-400" />
+                  Default Key
+                </span>
+              )}
+            </div>
+
+            {/* C. 設定・ログアウトボタン (横並びでコンパクトに) */}
+            <div className="flex gap-1">
               <button
                 onClick={() => setIsSettingsOpen(true)}
-                className="p-2 text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-[#2d2d2d] rounded-lg transition-colors active:bg-gray-200 dark:active:bg-[#333]"
-                title="Settings"
+                className="flex-1 flex items-center justify-center gap-2 p-2 rounded hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300 transition text-xs font-medium"
+                title="設定を開く"
               >
-                <Settings size={20} />
+                <Settings size={16} />
+                Settings
               </button>
+
+              <ThemeToggle /> {/* さっき作ったテーマ切り替えボタン */}
+
               <button
                 onClick={onLogout}
-                className="p-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors active:bg-red-100 dark:active:bg-red-900/30"
-                title="Logout"
+                className="p-2 rounded hover:bg-red-50 text-gray-400 hover:text-red-500 transition"
+                title="ログアウト"
               >
-                <LogOut size={20} />
+                <LogOut size={18} />
               </button>
             </div>
-            <ThemeToggle />
           </div>
         </div>
       );
@@ -775,7 +824,7 @@ ${contextBlock}
                   : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'
                   }`}
               >
-                DISCUSSION MAP
+                THREADS
               </button>
               <button
                 onClick={() => setSidebarMode('history')}
