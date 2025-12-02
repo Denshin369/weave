@@ -6,6 +6,7 @@ import { Message } from '@/components/structured-chat/MessageStream';
 import { loadSessionData, saveSessionData, updateSessionTitle } from '@/utils/sessionManager';
 import { checkUsageLimit, incrementUsageCount } from '@/utils/limitChecker';
 import { SYSTEM_PROMPT, THREAD_PROMPT_SUFFIX } from '@/utils/prompts';
+import { getStorageKey, getModelKey } from '@/src/utils/storage';
 
 export const useChatRoom = (sessionId: string | null, user: User | null, refreshList: () => void) => {
     // --- State ---
@@ -16,13 +17,20 @@ export const useChatRoom = (sessionId: string | null, user: User | null, refresh
 
     // --- Helpers ---
     const getModel = () => {
-        const apiKey = localStorage.getItem('user_gemini_api_key') || process.env.NEXT_PUBLIC_GEMINI_API_KEY;
+        if (!user) throw new Error("User not found");
+
+        const userKey = localStorage.getItem(getStorageKey(user.id));
+        const apiKey = userKey || process.env.NEXT_PUBLIC_GEMINI_API_KEY;
+
         if (!apiKey) throw new Error("API Key not found");
 
-        // キー未設定ならFlash強制、設定済みなら選択モデル
-        let modelName = 'gemini-2.5-flash';
-        if (localStorage.getItem('user_gemini_api_key')) {
-            modelName = localStorage.getItem('user_gemini_model') || 'gemini-2.5-flash';
+        // ★修正: ユーザーキーがある時だけ、保存されたモデルを使う
+        // キーがない（デフォルト）なら、強制的に 'gemini-1.5-flash' にする
+        let modelName = 'gemini-1.5-flash';
+
+        if (userKey) {
+            // 自分のキーがある人だけ、好きなモデルを選べる
+            modelName = localStorage.getItem(getModelKey(user.id)) || 'gemini-1.5-flash';
         }
 
         const genAI = new GoogleGenerativeAI(apiKey);
@@ -80,8 +88,8 @@ export const useChatRoom = (sessionId: string | null, user: User | null, refresh
 
     // --- Actions: Main Chat ---
     const sendMessage = async (prompt: string, imageBase64?: string | null) => {
-        if (!sessionId) return;
-        if (!checkUsageLimit()) {
+        if (!sessionId || !user) return;
+        if (!checkUsageLimit(user.id)) {
             toast.error("利用制限に達しました", { description: "設定からAPIキーを登録してください。" });
             return;
         }
@@ -145,10 +153,10 @@ export const useChatRoom = (sessionId: string | null, user: User | null, refresh
 
     // --- Actions: Thread Chat ---
     const sendThreadMessage = async (query: string, context: string, imageBase64?: string | null) => {
-        if (!activeThread) return "";
+        if (!activeThread || !user) return "";
         const blockId = activeThread.blockId;
 
-        if (!checkUsageLimit()) {
+        if (!checkUsageLimit(user.id)) {
             toast.error("利用制限に達しました");
             return "";
         }

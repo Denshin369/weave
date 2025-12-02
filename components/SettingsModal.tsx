@@ -2,13 +2,16 @@ import React, { useState, useEffect } from 'react';
 import { X, Save, Key, Moon, Sun, Monitor, Loader2, AlertCircle } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import { User } from '@supabase/supabase-js';
+import { getStorageKey, getModelKey } from '@/src/utils/storage';
 
 interface SettingsModalProps {
     isOpen: boolean;
     onClose: () => void;
+    user: User | null;
 }
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, user }) => {
     const [apiKey, setApiKey] = useState('');
     const { theme, setTheme } = useTheme();
     const [mounted, setMounted] = useState(false);
@@ -24,19 +27,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
     // 開いたときに既存のキーを読み込む
     useEffect(() => {
-        if (isOpen) {
+        if (isOpen && user) {
             setValidationError(null); // エラーリセット
-            const savedKey = localStorage.getItem('user_gemini_api_key');
+            const savedKey = localStorage.getItem(getStorageKey(user.id));
             if (savedKey) setApiKey(savedKey);
         }
-    }, [isOpen]);
+    }, [isOpen, user]);
 
     const handleSave = async () => {
+        if (!user) return;
         setValidationError(null);
 
         // 1. キーが空の場合は「削除」なので、テストせず保存して終了
         if (!apiKey.trim()) {
-            localStorage.removeItem('user_gemini_api_key');
+            localStorage.removeItem(getStorageKey(user.id));
+            window.dispatchEvent(new Event('local-storage-update'));
             onClose();
             alert('設定を保存しました（デフォルトキーを使用します）。');
             return;
@@ -52,7 +57,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             await model.generateContent("test");
 
             // 3. 成功したら保存
-            localStorage.setItem('user_gemini_api_key', apiKey.trim());
+            localStorage.setItem(getStorageKey(user.id), apiKey.trim());
+            window.dispatchEvent(new Event('local-storage-update'));
 
             onClose();
             alert(`接続確認に成功しました！\n設定を保存しました。`);
@@ -127,6 +133,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     </div>
 
                     <hr className="border-gray-200 dark:border-gray-700" />
+
 
                     {/* API設定 */}
                     <div>

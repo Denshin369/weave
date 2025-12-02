@@ -3,8 +3,8 @@ import "./globals.css";
 import { Toaster } from 'sonner';
 
 export const metadata: Metadata = {
-  title: "Memo Neuron",
-  description: "好奇心に従って知識がつながっていく単語学習アプリ",
+  title: "Weave",
+  description: "会話の流れを可視化し整理する構造化チャットアプリケーション",
 };
 
 import { AuthProvider } from "@/components/AuthContext";

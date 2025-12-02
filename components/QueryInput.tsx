@@ -13,6 +13,7 @@ interface QueryInputProps {
     isLoading?: boolean;
     currentModel?: string;
     onModelChange?: (model: string) => void;
+    hasCustomKey?: boolean;
 }
 
 function ImagePreview({ file, onRemove }: { file: File; onRemove: () => void }) {
@@ -47,10 +48,11 @@ function ImagePreview({ file, onRemove }: { file: File; onRemove: () => void }) 
 
 export function QueryInput({
     onSubmit,
-    placeholder = "Memo Neuronに質問",
+    placeholder = "Weaveに質問",
     isLoading = false,
     currentModel = "gemini-2.5-flash",
-    onModelChange
+    onModelChange,
+    hasCustomKey = false
 }: QueryInputProps) {
     const [text, setText] = useState("");
     const [images, setImages] = useState<File[]>([]);
@@ -121,14 +123,19 @@ export function QueryInput({
                         <ModelToggle
                             model={activeModel}
                             onChange={handleModelChange}
+                            disabled={!hasCustomKey}
                         />
                     </div>
 
                     {/* Mobile Model Indicator (Icon only) */}
                     <button
                         type="button"
-                        onClick={() => handleModelChange(activeModel === "gemini-2.5-flash" ? "gemini-2.5-pro" : "gemini-2.5-flash")}
-                        className="md:hidden p-2 mr-1 text-gray-500 dark:text-gray-400"
+                        onClick={() => {
+                            if (!hasCustomKey) return;
+                            handleModelChange(activeModel === "gemini-2.5-flash" ? "gemini-2.5-pro" : "gemini-2.5-flash");
+                        }}
+                        disabled={!hasCustomKey}
+                        className={`md:hidden p-2 mr-1 transition-colors ${!hasCustomKey ? 'opacity-50 text-gray-400' : 'text-gray-500 dark:text-gray-400'}`}
                     >
                         {activeModel === "gemini-2.5-flash" ? <Zap size={18} /> : <Sparkles size={18} />}
                     </button>

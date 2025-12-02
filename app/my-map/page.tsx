@@ -129,7 +129,7 @@ export default function MyMap() {
             href="/"
             className="text-lg font-semibold text-[var(--text-primary)] hover:opacity-70 transition-opacity"
           >
-            Memo Neuron
+            Weave
           </Link>
           <span className="text-[var(--text-tertiary)]">/</span>
           <h1 className="text-lg font-medium text-[var(--text-secondary)]">マイマップ</h1>
@@ -158,8 +158,8 @@ export default function MyMap() {
         <div className="flex border-b border-[var(--border-subtle)] mb-8">
           <button
             className={`px-6 py-3 font-medium text-sm transition-colors relative ${activeTab === "list"
-                ? "text-[var(--text-primary)]"
-                : "text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]"
+              ? "text-[var(--text-primary)]"
+              : "text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]"
               }`}
             onClick={() => setActiveTab("list")}
           >
@@ -170,8 +170,8 @@ export default function MyMap() {
           </button>
           <button
             className={`px-6 py-3 font-medium text-sm transition-colors relative ${activeTab === "savedMaps"
-                ? "text-[var(--text-primary)]"
-                : "text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]"
+              ? "text-[var(--text-primary)]"
+              : "text-[var(--text-tertiary)] hover:text-[var(--text-secondary)]"
               }`}
             onClick={() => setActiveTab("savedMaps")}
           >

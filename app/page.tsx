@@ -5,6 +5,8 @@ import { useAuth } from '@/src/hooks/useAuth';
 import { useChatList } from '@/src/hooks/useChatList';
 import { useChatRoom } from '@/src/hooks/useChatRoom';
 import { useStructuredChat } from '@/hooks/useStructuredChat';
+import { useUsageLimit } from '@/src/hooks/useUsageLimit';
+import { getModelKey, getStorageKey } from '@/src/utils/storage';
 
 // UI Components
 import { MessageStream } from '@/components/structured-chat/MessageStream';
@@ -51,6 +53,9 @@ export default function Home() {
     onThreadClose: () => setActiveThread(null),
   });
 
+  // 5. Usage Limit Hook
+  const { remaining, isUnlimited, max, usage } = useUsageLimit(messages.length, user);
+
   // UI State
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -64,15 +69,19 @@ export default function Home() {
 
   // Load model from local storage on mount
   useEffect(() => {
-    const savedModel = localStorage.getItem('user_gemini_model');
-    if (savedModel) {
-      setCurrentModel(savedModel);
+    if (user) {
+      const savedModel = localStorage.getItem(getModelKey(user.id));
+      if (savedModel) {
+        setCurrentModel(savedModel);
+      }
     }
-  }, []);
+  }, [user]);
 
   const handleModelChange = (model: string) => {
     setCurrentModel(model);
-    localStorage.setItem('user_gemini_model', model);
+    if (user) {
+      localStorage.setItem(getModelKey(user.id), model);
+    }
   };
 
   const fileToBase64 = (file: File): Promise<string> => {
@@ -208,6 +217,30 @@ export default function Home() {
             </div>
           )}
         </div>
+
+        {/* Sidebar Footer: Usage Limit & User Info */}
+        <div className="border-t bg-white dark:bg-gray-950 p-3 flex-shrink-0">
+          {!isUnlimited && (
+            <div className="mb-3 px-2">
+              <div className="flex justify-between text-[10px] text-gray-500 dark:text-gray-400 mb-1">
+                <span>Daily Usage</span>
+                <span>{usage} / {max}</span>
+              </div>
+              <div className="h-1.5 w-full bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${remaining < 5 ? 'bg-red-500' : 'bg-blue-500'
+                    }`}
+                  style={{ width: `${(usage / max) * 100}%` }}
+                />
+              </div>
+              {remaining === 0 && (
+                <p className="text-[10px] text-red-500 mt-1 font-bold">
+                  制限に達しました。キーを設定してください。
+                </p>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* --- メインエリア --- */}
@@ -239,7 +272,7 @@ export default function Home() {
 
           {/* 右上ユーザーメニュー */}
           <div>
-            <UserMenu user={user} hasCustomKey={!!localStorage.getItem('user_gemini_api_key')} onOpenSettings={() => setIsSettingsOpen(true)} onLogout={logout} />
+            <UserMenu user={user} hasCustomKey={!!(user && localStorage.getItem(getStorageKey(user.id)))} onOpenSettings={() => setIsSettingsOpen(true)} onLogout={logout} />
           </div>
         </div>
 
@@ -268,39 +301,41 @@ export default function Home() {
                 }
                 sendMessage(text, imageBase64);
               }}
-              placeholder="Memo Neuronに質問"
               isLoading={false}
               currentModel={currentModel}
               onModelChange={handleModelChange}
+              hasCustomKey={!!(user && localStorage.getItem(getStorageKey(user.id)))}
             />
-            <div className="text-center text-xs text-gray-400 mt-2">
-              Gemini can make mistakes. Consider checking important information.
-            </div>
+          </div>
+          <div className="text-center text-xs text-gray-400 mt-2">
+            Gemini can make mistakes. Consider checking important information.
           </div>
         </div>
       </div>
 
       {/* --- 右スレッドパネル --- */}
-      {activeThread && (
-        <div style={{ width: sidebarWidth }} className="bg-white dark:bg-gray-900 border-l dark:border-gray-800 shadow-xl relative z-30 flex flex-col h-full">
-          {/* リサイズハンドル */}
-          <div onMouseDown={() => setIsResizing(true)} className="absolute left-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-blue-500 z-50" />
+      {
+        activeThread && (
+          <div style={{ width: sidebarWidth }} className="bg-white dark:bg-gray-900 border-l dark:border-gray-800 shadow-xl relative z-30 flex flex-col h-full">
+            {/* リサイズハンドル */}
+            <div onMouseDown={() => setIsResizing(true)} className="absolute left-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-blue-500 z-50" />
 
-          <ThreadPanel
-            blockId={activeThread.blockId}
-            blockContent={activeThread.content}
-            messages={threads[activeThread.blockId] || []}
-            onSendMessage={(query, context, image) => sendThreadMessage(query, context, image)}
-            onClose={handleCloseThread}
-          />
-        </div>
-      )}
+            <ThreadPanel
+              blockId={activeThread.blockId}
+              blockContent={activeThread.content}
+              messages={threads[activeThread.blockId] || []}
+              onSendMessage={(query, context, image) => sendThreadMessage(query, context, image)}
+              onClose={handleCloseThread}
+            />
+          </div>
+        )
+      }
 
       {/* モーダル */}
-      <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
+      <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} user={user} />
 
       {/* スマホ用オーバーレイ */}
       {isMobileMenuOpen && <div className="fixed inset-0 bg-black/50 z-30 md:hidden" onClick={() => setIsMobileMenuOpen(false)} />}
-    </div>
+    </div >
   );
 }

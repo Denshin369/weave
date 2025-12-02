@@ -1,11 +1,13 @@
-// Simple usage limit checker
-// In a real app, this might check against a database or local storage with expiration
+import { getStorageKey } from '@/src/utils/storage';
 
-const MAX_DAILY_USAGE = 50; // Example limit
-const STORAGE_KEY = 'daily_usage_count';
-const DATE_KEY = 'daily_usage_date';
+export const MAX_DAILY_USAGE = 30; // Limit for free users
+export const STORAGE_KEY = 'daily_usage_count';
+export const DATE_KEY = 'daily_usage_date';
 
-export const checkUsageLimit = (): boolean => {
+export const checkUsageLimit = (userId: string): boolean => {
+    // カスタムキーがあれば無制限
+    if (localStorage.getItem(getStorageKey(userId))) return true;
+
     const today = new Date().toDateString();
     const lastDate = localStorage.getItem(DATE_KEY);
 

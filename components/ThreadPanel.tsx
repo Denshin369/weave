@@ -60,19 +60,37 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
         }
     };
 
+    // ★ タイトルを決定するロジック
+    // 1. まだ会話がない -> "新しいスレッド"
+    // 2. 会話がある -> "最初の質問内容"
+    const firstUserMsg = messages.find(m => m.role === 'user');
+    const threadTitle = firstUserMsg ? firstUserMsg.content : "新しいスレッド";
+
     return (
-        <div className="flex flex-col h-full bg-gray-50 dark:bg-[#191919] border-l border-gray-200 dark:border-gray-800 shadow-xl">
-            {/* ヘッダー: 引用表示 */}
-            <div className="p-4 bg-white dark:bg-[#1e1e1e] border-b border-gray-200 dark:border-gray-800 flex justify-between items-start">
-                <div>
-                    <h3 className="text-sm font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1">
-                        Thread on Block
-                    </h3>
-                    <div className="text-xs text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 p-2 rounded border-l-4 border-blue-500 line-clamp-3 italic">
-                        "{stripMarkdown(blockContent)}"
+        <div className="flex flex-col h-full bg-gray-50 dark:bg-gray-900 border-l dark:border-gray-800">
+            {/* --- ヘッダー部分の修正 --- */}
+            <div className="p-4 bg-white dark:bg-gray-900 border-b dark:border-gray-800 flex justify-between items-start shadow-sm z-10">
+                <div className="flex-1 min-w-0 mr-4">
+
+                    {/* A. メインタイトル (質問内容) */}
+                    <h2 className="font-bold text-gray-800 dark:text-gray-100 text-base leading-tight truncate mb-1.5">
+                        {threadTitle}
+                    </h2>
+
+                    {/* B. 引用元の表示 (控えめに) */}
+                    <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800/50 p-1.5 rounded border border-gray-200 dark:border-gray-700">
+                        <span className="flex-shrink-0 font-semibold text-blue-600 dark:text-blue-400 text-[10px] uppercase">
+                            Context
+                        </span>
+                        <span className="truncate opacity-80 italic">
+                            {stripMarkdown(blockContent)}
+                        </span>
                     </div>
+
                 </div>
-                <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+
+                {/* 閉じるボタン */}
+                <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors p-1">
                     <X size={20} />
                 </button>
             </div>
