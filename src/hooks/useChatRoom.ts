@@ -1,0 +1,207 @@
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { User } from '@supabase/supabase-js';
+import { GoogleGenerativeAI } from "@google/generative-ai";
+import { toast } from 'sonner';
+import { Message } from '@/components/structured-chat/MessageStream';
+import { loadSessionData, saveSessionData, updateSessionTitle } from '@/utils/sessionManager';
+import { checkUsageLimit, incrementUsageCount } from '@/utils/limitChecker';
+import { SYSTEM_PROMPT, THREAD_PROMPT_SUFFIX } from '@/utils/prompts';
+
+export const useChatRoom = (sessionId: string | null, user: User | null, refreshList: () => void) => {
+    // --- State ---
+    const [messages, setMessages] = useState<Message[]>([]);
+    const [threads, setThreads] = useState<Record<string, any[]>>({});
+    const [activeThread, setActiveThread] = useState<{ blockId: string, content: string } | null>(null);
+    const [isSaving, setIsSaving] = useState(false);
+
+    // --- Helpers ---
+    const getModel = () => {
+        const apiKey = localStorage.getItem('user_gemini_api_key') || process.env.NEXT_PUBLIC_GEMINI_API_KEY;
+        if (!apiKey) throw new Error("API Key not found");
+
+        // キー未設定ならFlash強制、設定済みなら選択モデル
+        let modelName = 'gemini-2.5-flash';
+        if (localStorage.getItem('user_gemini_api_key')) {
+            modelName = localStorage.getItem('user_gemini_model') || 'gemini-2.5-flash';
+        }
+
+        const genAI = new GoogleGenerativeAI(apiKey);
+        return genAI.getGenerativeModel({ model: modelName });
+    };
+
+    // --- Session Loading ---
+    useEffect(() => {
+        if (!sessionId) {
+            setMessages([]);
+            setThreads({});
+            setActiveThread(null);
+            return;
+        }
+
+        const load = async () => {
+            const data = await loadSessionData(sessionId);
+            if (data) {
+                try {
+                    const parsed = JSON.parse(data.main_text);
+                    setMessages(Array.isArray(parsed) ? parsed : []);
+                } catch {
+                    setMessages(data.main_text ? [{ role: 'model', content: data.main_text }] : []);
+                }
+                setThreads(data.threads || {});
+            } else {
+                setMessages([]);
+                setThreads({});
+            }
+            setActiveThread(null);
+        };
+        load();
+    }, [sessionId]);
+
+    // --- Auto Save ---
+    useEffect(() => {
+        if (!sessionId || !user) return;
+
+        // データが空なら保存しない（ロード直後の上書き防止）
+        if (messages.length === 0 && Object.keys(threads).length === 0) return;
+
+        const save = async () => {
+            setIsSaving(true);
+            await saveSessionData(sessionId, {
+                main_text: JSON.stringify(messages),
+                threads
+            });
+            setIsSaving(false);
+        };
+
+        const timer = setTimeout(save, 1000); // Debounce
+        return () => clearTimeout(timer);
+    }, [messages, threads, sessionId, user]);
+
+
+    // --- Actions: Main Chat ---
+    const sendMessage = async (prompt: string, imageBase64?: string | null) => {
+        if (!sessionId) return;
+        if (!checkUsageLimit()) {
+            toast.error("利用制限に達しました", { description: "設定からAPIキーを登録してください。" });
+            return;
+        }
+
+        // ユーザーメッセージ追加
+        const newUserMsg: Message = {
+            role: 'user',
+            content: prompt + (imageBase64 ? "\n[画像添付]" : "")
+        };
+        const newHistory = [...messages, newUserMsg];
+        setMessages(newHistory);
+
+        // AIプレースホルダー追加
+        setMessages(prev => [...prev, { role: 'model', content: '' }]);
+        const aiIndex = newHistory.length;
+
+        try {
+            const model = getModel();
+            const chat = model.startChat({
+                history: [
+                    { role: 'user', parts: [{ text: SYSTEM_PROMPT }] },
+                    { role: 'model', parts: [{ text: 'OK' }] },
+                    ...messages.map(m => ({ role: m.role, parts: [{ text: m.content }] }))
+                ]
+            });
+
+            let result;
+            if (imageBase64) {
+                const data = imageBase64.split(',')[1];
+                result = await chat.sendMessageStream([prompt, { inlineData: { data, mimeType: "image/jpeg" } }]);
+            } else {
+                result = await chat.sendMessageStream(prompt);
+            }
+
+            let fullResponse = "";
+            for await (const chunk of result.stream) {
+                fullResponse += chunk.text();
+                setMessages(prev => {
+                    const updated = [...prev];
+                    updated[aiIndex] = { role: 'model', content: fullResponse };
+                    return updated;
+                });
+            }
+
+            incrementUsageCount();
+
+            // 初回ならタイトル更新
+            if (messages.length === 0) {
+                const newTitle = prompt.slice(0, 20) + "...";
+                await updateSessionTitle(sessionId, newTitle);
+                refreshList(); // リスト更新
+            }
+            return fullResponse;
+
+        } catch (error: any) {
+            toast.error("エラーが発生しました", { description: error.message });
+            // エラー時はAIメッセージを削除するなどしても良い
+            return "";
+        }
+    };
+
+    // --- Actions: Thread Chat ---
+    const sendThreadMessage = async (query: string, context: string, imageBase64?: string | null) => {
+        if (!activeThread) return "";
+        const blockId = activeThread.blockId;
+
+        if (!checkUsageLimit()) {
+            toast.error("利用制限に達しました");
+            return "";
+        }
+
+        // ユーザー & AIプレースホルダー追加
+        const userMsg: Message = { role: 'user', content: query + (imageBase64 ? " [画像]" : "") };
+        const aiMsg: Message = { role: 'model', content: '' };
+
+        setThreads(prev => ({
+            ...prev,
+            [blockId]: [...(prev[blockId] || []), userMsg, aiMsg]
+        }));
+
+        try {
+            const model = getModel();
+            const prompt = `${SYSTEM_PROMPT}\n${THREAD_PROMPT_SUFFIX}\n---引用---\n${context}\n--------\n質問: ${query}`;
+
+            let result;
+            if (imageBase64) {
+                const data = imageBase64.split(',')[1];
+                result = await model.generateContentStream([prompt, { inlineData: { data, mimeType: "image/jpeg" } }]);
+            } else {
+                result = await model.generateContentStream(prompt);
+            }
+
+            let fullResponse = "";
+            for await (const chunk of result.stream) {
+                fullResponse += chunk.text();
+                setThreads(prev => {
+                    const list = [...(prev[blockId] || [])];
+                    list[list.length - 1] = { role: 'model', content: fullResponse };
+                    return { ...prev, [blockId]: list };
+                });
+            }
+            incrementUsageCount();
+            return fullResponse;
+
+        } catch (error: any) {
+            toast.error("スレッドエラー", { description: error.message });
+            return "";
+        }
+    };
+
+    return {
+        messages,
+        setMessages,
+        threads,
+        setThreads,
+        activeThread,
+        setActiveThread,
+        isSaving,
+        sendMessage,
+        sendThreadMessage
+    };
+};
+

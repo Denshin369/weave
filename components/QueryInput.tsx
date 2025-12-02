@@ -99,7 +99,7 @@ export function QueryInput({
 
     return (
         <form onSubmit={handleSubmit} className="w-full">
-            <div className="relative flex flex-col w-full rounded-[24px] transition-all duration-300 glass-panel shadow-lg hover:shadow-xl border-white/40 hover:border-blue-500/30 dark:border-white/10 dark:hover:border-blue-500/30">
+            <div className="relative flex flex-col w-full rounded-[24px] transition-all duration-300 bg-[#f0f4f9] dark:bg-[#1e1f20] hover:bg-[#e9eef6] dark:hover:bg-[#2a2b2d]">
                 {/* Image Preview Area */}
                 {images.length > 0 && (
                     <div className="px-6 pt-4">

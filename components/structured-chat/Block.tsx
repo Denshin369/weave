@@ -28,29 +28,40 @@ export const Block: React.FC<BlockProps> = ({ block, isActive, onDeepDive, threa
                 }
             `}
         >
-            <div className="prose dark:prose-invert max-w-none">
+            <div className="prose dark:prose-invert max-w-none break-words overflow-hidden">
                 <ReactMarkdown
                     remarkPlugins={[remarkGfm, remarkMath]}
                     rehypePlugins={[rehypeKatex]}
                     components={{
                         code({ node, inline, className, children, ...props }: any) {
                             const match = /language-(\w+)/.exec(className || '');
-                            return !inline && match ? (
-                                <SyntaxHighlighter
-                                    {...props}
-                                    style={vscDarkPlus}
-                                    language={match[1]}
-                                    PreTag="div"
-                                    className="rounded-md my-2 !bg-[#1e1e1e]"
-                                >
-                                    {String(children).replace(/\n$/, '')}
-                                </SyntaxHighlighter>
-                            ) : (
-                                <code className="bg-gray-100 dark:bg-gray-800 text-red-500 dark:text-red-400 rounded px-1 py-0.5" {...props}>
+
+                            if (!inline) {
+                                return (
+                                    <SyntaxHighlighter
+                                        {...props}
+                                        style={vscDarkPlus}
+                                        language={match ? match[1] : 'text'}
+                                        PreTag="div"
+                                        className="rounded-md my-2 !bg-[#1e1e1e] overflow-x-auto"
+                                        wrapLongLines={true}
+                                    >
+                                        {String(children).replace(/\n$/, '')}
+                                    </SyntaxHighlighter>
+                                );
+                            }
+
+                            return (
+                                <code className="bg-gray-100 dark:bg-gray-800 text-red-500 dark:text-red-400 rounded px-1 py-0.5 whitespace-pre-wrap break-all" {...props}>
                                     {children}
                                 </code>
                             );
                         },
+                        pre: ({ node, ...props }) => (
+                            <div className="overflow-x-auto my-2 rounded-md bg-[#1e1e1e]">
+                                <pre {...props} />
+                            </div>
+                        ),
                         h1: ({ node, ...props }) => <h1 className="text-3xl font-bold mt-6 mb-4 pb-2 border-b border-gray-200 dark:border-gray-700 text-gray-900 dark:text-gray-100" {...props} />,
                         h2: ({ node, ...props }) => <h2 className="text-2xl font-bold mt-5 mb-3 pb-1 border-b border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200" {...props} />,
                         h3: ({ node, ...props }) => <h3 className="text-xl font-bold mt-4 mb-2 text-gray-800 dark:text-gray-200" {...props} />,

@@ -83,29 +83,40 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
                     <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                         <div className={`max-w-[85%] p-3 rounded-lg text-sm ${m.role === 'user' ? 'bg-blue-600 text-white' : 'bg-white dark:bg-gray-800 border dark:border-gray-700 text-gray-800 dark:text-gray-200'
                             }`}>
-                            <div className="markdown-body prose dark:prose-invert max-w-none">
+                            <div className="markdown-body prose dark:prose-invert max-w-none break-words overflow-hidden">
                                 <ReactMarkdown
                                     remarkPlugins={[remarkGfm, remarkMath]}
                                     rehypePlugins={[rehypeKatex]}
                                     components={{
                                         code({ node, inline, className, children, ...props }: any) {
                                             const match = /language-(\w+)/.exec(className || '');
-                                            return !inline && match ? (
-                                                <SyntaxHighlighter
-                                                    {...props}
-                                                    style={vscDarkPlus}
-                                                    language={match[1]}
-                                                    PreTag="div"
-                                                    className="rounded-md my-2 !bg-[#1e1e1e]"
-                                                >
-                                                    {String(children).replace(/\n$/, '')}
-                                                </SyntaxHighlighter>
-                                            ) : (
-                                                <code className="bg-gray-100 dark:bg-gray-700 text-red-500 dark:text-red-400 rounded px-1 py-0.5" {...props}>
+
+                                            if (!inline) {
+                                                return (
+                                                    <SyntaxHighlighter
+                                                        {...props}
+                                                        style={vscDarkPlus}
+                                                        language={match ? match[1] : 'text'}
+                                                        PreTag="div"
+                                                        className="rounded-md my-2 !bg-[#1e1e1e] overflow-x-auto"
+                                                        wrapLongLines={true}
+                                                    >
+                                                        {String(children).replace(/\n$/, '')}
+                                                    </SyntaxHighlighter>
+                                                );
+                                            }
+
+                                            return (
+                                                <code className="bg-gray-100 dark:bg-gray-700 text-red-500 dark:text-red-400 rounded px-1 py-0.5 whitespace-pre-wrap break-all" {...props}>
                                                     {children}
                                                 </code>
                                             );
                                         },
+                                        pre: ({ node, ...props }) => (
+                                            <div className="overflow-x-auto my-2 rounded-md bg-[#1e1e1e]">
+                                                <pre {...props} />
+                                            </div>
+                                        ),
                                         table: ({ node, ...props }) => <div className="overflow-x-auto my-2"><table className="border-collapse border border-gray-300 dark:border-gray-700 w-full text-xs" {...props} /></div>,
                                         th: ({ node, ...props }) => <th className="border border-gray-300 dark:border-gray-700 px-2 py-1 bg-gray-100 dark:bg-gray-800 font-semibold text-left" {...props} />,
                                         td: ({ node, ...props }) => <td className="border border-gray-300 dark:border-gray-700 px-2 py-1" {...props} />,
