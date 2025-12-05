@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Send, X, Image as ImageIcon } from 'lucide-react';
+import { Send, X, Image as ImageIcon, Trash2 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -17,6 +17,7 @@ interface ThreadPanelProps {
     onClose: () => void;
     // ここでAPIを叩く関数を受け取る
     onSendMessage: (query: string, context: string, image?: string | null) => Promise<string>;
+    onDelete: () => void;
 }
 
 export const ThreadPanel: React.FC<ThreadPanelProps> = ({
@@ -24,7 +25,8 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
     blockId,
     messages,
     onClose,
-    onSendMessage
+    onSendMessage,
+    onDelete
 }) => {
     const [input, setInput] = useState('');
     const [isLoading, setIsLoading] = useState(false);
@@ -60,6 +62,12 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
         }
     };
 
+    const handleDelete = () => {
+        if (window.confirm("このスレッドを削除しますか？\n会話履歴は完全に消去されます。")) {
+            onDelete();
+        }
+    };
+
     // ★ タイトルを決定するロジック
     // 1. まだ会話がない -> "新しいスレッド"
     // 2. 会話がある -> "最初の質問内容"
@@ -89,10 +97,20 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
 
                 </div>
 
-                {/* 閉じるボタン */}
-                <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors p-1">
-                    <X size={20} />
-                </button>
+                <div className="flex items-center gap-1">
+                    <button
+                        onClick={handleDelete}
+                        className="text-gray-400 hover:text-red-500 transition-colors p-1.5 rounded hover:bg-red-50 dark:hover:bg-red-900/20"
+                        title="スレッドを削除"
+                    >
+                        <Trash2 size={18} />
+                    </button>
+
+                    {/* 閉じるボタン */}
+                    <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors p-1">
+                        <X size={20} />
+                    </button>
+                </div>
             </div>
 
             {/* チャットエリア */}
@@ -194,6 +212,6 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
                     </button>
                 </form>
             </div>
-        </div>
+        </div >
     );
 };

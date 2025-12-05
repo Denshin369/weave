@@ -14,6 +14,14 @@ export const useChatRoom = (sessionId: string | null, user: User | null, refresh
     const [threads, setThreads] = useState<Record<string, any[]>>({});
     const [activeThread, setActiveThread] = useState<{ blockId: string, content: string } | null>(null);
     const [isSaving, setIsSaving] = useState(false);
+    const lastSavedTime = useRef<number>(0);
+    const messagesRef = useRef(messages);
+    const threadsRef = useRef(threads);
+
+    useEffect(() => {
+        messagesRef.current = messages;
+        threadsRef.current = threads;
+    }, [messages, threads]);
 
     // --- Helpers ---
     const getModel = () => {
@@ -26,11 +34,11 @@ export const useChatRoom = (sessionId: string | null, user: User | null, refresh
 
         // ★修正: ユーザーキーがある時だけ、保存されたモデルを使う
         // キーがない（デフォルト）なら、強制的に 'gemini-1.5-flash' にする
-        let modelName = 'gemini-1.5-flash';
+        let modelName = 'gemini-2.5-flash';
 
         if (userKey) {
             // 自分のキーがある人だけ、好きなモデルを選べる
-            modelName = localStorage.getItem(getModelKey(user.id)) || 'gemini-1.5-flash';
+            modelName = localStorage.getItem(getModelKey(user.id)) || 'gemini-2.5-flash';
         }
 
         const genAI = new GoogleGenerativeAI(apiKey);
@@ -78,6 +86,7 @@ export const useChatRoom = (sessionId: string | null, user: User | null, refresh
                 main_text: JSON.stringify(messages),
                 threads
             });
+            lastSavedTime.current = Date.now(); // 追加: 保存時間を更新
             setIsSaving(false);
         };
 
@@ -125,6 +134,7 @@ export const useChatRoom = (sessionId: string | null, user: User | null, refresh
             }
 
             let fullResponse = "";
+            let chunkCount = 0;
             for await (const chunk of result.stream) {
                 fullResponse += chunk.text();
                 setMessages(prev => {
@@ -132,6 +142,29 @@ export const useChatRoom = (sessionId: string | null, user: User | null, refresh
                     updated[aiIndex] = { role: 'model', content: fullResponse };
                     return updated;
                 });
+
+                // ★追加: 2秒ごとに保存
+                chunkCount++;
+                const now = Date.now();
+                if (now - lastSavedTime.current > 2000) {
+                    // 現在の threads はクロージャ外の最新 state ではない可能性があるが、
+                    // メインチャット生成中にスレッド操作は稀なので、とりあえず今の threads ref があれば理想だが
+                    // ここでは簡易的に直前の threads を使う (あるいは一旦無視して main_text だけ保存したいが、上書きが怖い)
+                    // -> 上書き防止のため、実は useEffect の save を呼ぶのが一番安全だが、
+                    //    useEffect は debounce されているので、ここで直接 saveSessionData を呼ぶ。
+                    //    threads は state から参照するが、非同期ループ内だと stale になるリスクがある。
+                    //    しかし、setState(prev => ...) パターンではないので、
+                    //    useRef で threads を追跡するのがベスト。
+
+                    // 今回は簡易的に、ここでの保存は main_text のみ更新し、threads は fetch しないと壊れる可能性があるため
+                    // saveSessionData を呼ぶ。
+                    // リスク回避のため、threadsRef を用意する。
+                    await saveSessionData(sessionId, {
+                        main_text: JSON.stringify([...newHistory, { role: 'model', content: fullResponse }]),
+                        threads: threadsRef.current // Use ref for latest threads
+                    });
+                    lastSavedTime.current = now;
+                }
             }
 
             incrementUsageCount();
@@ -188,7 +221,20 @@ export const useChatRoom = (sessionId: string | null, user: User | null, refresh
                 setThreads(prev => {
                     const list = [...(prev[blockId] || [])];
                     list[list.length - 1] = { role: 'model', content: fullResponse };
-                    return { ...prev, [blockId]: list };
+
+                    const newThreads = { ...prev, [blockId]: list };
+
+                    // ★追加: 2秒ごとに保存
+                    const now = Date.now();
+                    if (now - lastSavedTime.current > 2000 && sessionId) {
+                        saveSessionData(sessionId, {
+                            main_text: JSON.stringify(messagesRef.current), // Use ref for latest messages
+                            threads: newThreads
+                        });
+                        lastSavedTime.current = now;
+                    }
+
+                    return newThreads;
                 });
             }
             incrementUsageCount();
@@ -197,6 +243,18 @@ export const useChatRoom = (sessionId: string | null, user: User | null, refresh
         } catch (error: any) {
             toast.error("スレッドエラー", { description: error.message });
             return "";
+        }
+    };
+
+    const deleteThread = async (blockId: string) => {
+        setThreads(prev => {
+            const newThreads = { ...prev };
+            delete newThreads[blockId];
+            return newThreads;
+        });
+
+        if (activeThread?.blockId === blockId) {
+            setActiveThread(null);
         }
     };
 
@@ -209,7 +267,8 @@ export const useChatRoom = (sessionId: string | null, user: User | null, refresh
         setActiveThread,
         isSaving,
         sendMessage,
-        sendThreadMessage
+        sendThreadMessage,
+        deleteThread
     };
 };
 

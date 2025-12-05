@@ -19,6 +19,7 @@ export const Block: React.FC<BlockProps> = ({ block, isActive, onDeepDive, threa
 
     return (
         <div
+            id={`chat-block-${block.blockId}`}
             className={`
                 relative group transition-all duration-200 
                 px-4 py-2 rounded-lg my-2
@@ -42,8 +43,8 @@ export const Block: React.FC<BlockProps> = ({ block, isActive, onDeepDive, threa
                                         {...props}
                                         style={vscDarkPlus}
                                         language={match ? match[1] : 'text'}
-                                        PreTag="div"
-                                        className="rounded-md my-2 !bg-[#1e1e1e] overflow-x-auto"
+                                        PreTag="span"
+                                        className="rounded-md my-2 !bg-[#1e1e1e] overflow-x-auto block"
                                         wrapLongLines={true}
                                     >
                                         {String(children).replace(/\n$/, '')}

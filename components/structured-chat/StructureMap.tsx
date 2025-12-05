@@ -1,5 +1,5 @@
 import React from 'react';
-import { MessageSquare } from 'lucide-react';
+import { MessageSquare, X } from 'lucide-react';
 import { Block, Thread } from '@/types/chat';
 import { stripMarkdown } from '@/utils/markdown';
 
@@ -8,6 +8,7 @@ interface StructureMapProps {
     threads: Thread[];
     activeBlockId: string | null;
     onJumpToBlock: (blockId: string) => void;
+    onDeleteThread: (blockId: string) => void;
 }
 
 export const StructureMap: React.FC<StructureMapProps> = ({
@@ -15,6 +16,7 @@ export const StructureMap: React.FC<StructureMapProps> = ({
     threads,
     activeBlockId,
     onJumpToBlock,
+    onDeleteThread,
 }) => {
     // Filter blocks that have active threads
     const activeDiscussions = blocks.filter(block =>
@@ -42,10 +44,10 @@ export const StructureMap: React.FC<StructureMapProps> = ({
                                 : stripMarkdown(block.content);
 
                             return (
-                                <li key={block.blockId}>
+                                <li key={block.blockId} className="relative group">
                                     <button
                                         onClick={() => onJumpToBlock(block.blockId)}
-                                        className={`w-full text-left p-2 rounded text-sm flex items-start gap-2 transition-colors
+                                        className={`w-full text-left p-2 pr-8 rounded text-sm flex items-start gap-2 transition-colors
                                             ${activeBlockId === block.blockId
                                                 ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 font-medium'
                                                 : 'text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-800'
@@ -66,6 +68,18 @@ export const StructureMap: React.FC<StructureMapProps> = ({
                                                 </span>
                                             )}
                                         </div>
+                                    </button>
+                                    <button
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            if (window.confirm("このスレッドを削除しますか？")) {
+                                                onDeleteThread(block.blockId);
+                                            }
+                                        }}
+                                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all"
+                                        title="スレッドを削除"
+                                    >
+                                        <X size={14} />
                                     </button>
                                 </li>
                             );

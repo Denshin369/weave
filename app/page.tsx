@@ -33,7 +33,7 @@ export default function Home() {
   // 3. チャットルーム管理フック (ここが脳みそ)
   const {
     messages, setMessages, threads, setThreads, activeThread, setActiveThread, isSaving,
-    sendMessage, sendThreadMessage
+    sendMessage, sendThreadMessage, deleteThread
   } = useChatRoom(currentSessionId, user, refreshList);
 
   // 4. 構造化チャットフック (Map機能など)
@@ -182,6 +182,7 @@ export default function Home() {
               }))}
               activeBlockId={activeThreadId || null}
               onJumpToBlock={handleJumpToBlock}
+              onDeleteThread={deleteThread}
             />
           ) : (
             <div className="p-4 space-y-2">
@@ -326,6 +327,7 @@ export default function Home() {
               messages={threads[activeThread.blockId] || []}
               onSendMessage={(query, context, image) => sendThreadMessage(query, context, image)}
               onClose={handleCloseThread}
+              onDelete={() => deleteThread(activeThread.blockId)}
             />
           </div>
         )

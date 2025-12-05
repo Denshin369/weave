@@ -60,7 +60,7 @@ export const useStructuredChat = ({
     const handleJumpToBlock = (blockId: string) => {
         handleDeepDive(blockId);
         setTimeout(() => {
-            const element = document.getElementById(blockId);
+            const element = document.getElementById(`chat-block-${blockId}`);
             if (element) {
                 element.scrollIntoView({ behavior: 'smooth', block: 'center' });
             }
