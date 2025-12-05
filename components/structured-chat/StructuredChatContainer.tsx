@@ -65,6 +65,7 @@ export const StructuredChatContainer: React.FC<StructuredChatContainerProps> = (
                     threads={Object.values(threads).flat()}
                     activeBlockId={activeThread?.blockId || null}
                     onJumpToBlock={handleJumpToBlock}
+                    onDeleteThread={(blockId) => console.log('Delete not implemented in container', blockId)}
                 />
             }
             centerColumn={
@@ -83,6 +84,7 @@ export const StructuredChatContainer: React.FC<StructuredChatContainerProps> = (
                         messages={activeThreadReplies || []}
                         onClose={handleCloseThread}
                         onSendMessage={handleSendMessageToThread}
+                        onDelete={() => console.log('Delete not implemented in container')}
                     />
                 ) : null
             }
