@@ -96,7 +96,7 @@ export const useChatRoom = (sessionId: string | null, user: User | null, refresh
 
 
     // --- Actions: Main Chat ---
-    const sendMessage = async (prompt: string, imageBase64?: string | null) => {
+    const sendMessage = async (prompt: string, imageBase64?: string | null, pdfContent?: string | null) => {
         if (!sessionId || !user) return;
         if (!checkUsageLimit(user.id)) {
             toast.error("利用制限に達しました", { description: "設定からAPIキーを登録してください。" });
@@ -104,9 +104,13 @@ export const useChatRoom = (sessionId: string | null, user: User | null, refresh
         }
 
         // ユーザーメッセージ追加
+        let displayContent = prompt;
+        if (imageBase64) displayContent += "\n[画像添付]";
+        if (pdfContent) displayContent += "\n[PDF添付]";
+
         const newUserMsg: Message = {
             role: 'user',
-            content: prompt + (imageBase64 ? "\n[画像添付]" : "")
+            content: displayContent
         };
         const newHistory = [...messages, newUserMsg];
         setMessages(newHistory);
@@ -125,12 +129,25 @@ export const useChatRoom = (sessionId: string | null, user: User | null, refresh
                 ]
             });
 
+            let finalPrompt = prompt;
+            if (pdfContent) {
+                finalPrompt = `
+以下の資料（PDF）の内容を踏まえて回答してください。
+
+--- 資料開始 ---
+${pdfContent}
+--- 資料終了 ---
+
+ユーザーの質問: ${prompt}
+`;
+            }
+
             let result;
             if (imageBase64) {
                 const data = imageBase64.split(',')[1];
-                result = await chat.sendMessageStream([prompt, { inlineData: { data, mimeType: "image/jpeg" } }]);
+                result = await chat.sendMessageStream([finalPrompt, { inlineData: { data, mimeType: "image/jpeg" } }]);
             } else {
-                result = await chat.sendMessageStream(prompt);
+                result = await chat.sendMessageStream(finalPrompt);
             }
 
             let fullResponse = "";

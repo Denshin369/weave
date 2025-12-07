@@ -291,7 +291,7 @@ export default function Home() {
         <div className="p-4 border-t dark:border-gray-800 bg-white dark:bg-gray-950">
           <div className="max-w-4xl mx-auto">
             <QueryInput
-              onSubmit={async (text, images, model) => {
+              onSubmit={async (text, images, pdfText, model) => {
                 let imageBase64 = null;
                 if (images && images.length > 0) {
                   try {
@@ -300,7 +300,7 @@ export default function Home() {
                     console.error("Failed to convert image", e);
                   }
                 }
-                sendMessage(text, imageBase64);
+                sendMessage(text, imageBase64, pdfText);
               }}
               isLoading={false}
               currentModel={currentModel}
@@ -308,9 +308,7 @@ export default function Home() {
               hasCustomKey={!!(user && localStorage.getItem(getStorageKey(user.id)))}
             />
           </div>
-          <div className="text-center text-xs text-gray-400 mt-2">
-            Gemini can make mistakes. Consider checking important information.
-          </div>
+
         </div>
       </div>
 
