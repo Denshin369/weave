@@ -19,6 +19,7 @@ import { Skeleton } from '@/components/Skeleton';
 import { Menu, PanelLeftClose, PanelLeftOpen, Image as ImageIcon, Send, X, ArrowLeft } from 'lucide-react';
 import { QueryInput } from '@/components/QueryInput';
 import { createPreviewUrl } from '@/lib/image-utils';
+import { LoginPage } from '@/components/LoginPage';
 
 export default function Home() {
   // 1. 認証フック
@@ -115,11 +116,7 @@ export default function Home() {
   if (authLoading) return <div className="flex h-screen items-center justify-center dark:bg-gray-950"><Skeleton className="w-10 h-10 rounded-full" /></div>;
 
   if (!user) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-gray-50 dark:bg-gray-950">
-        <button onClick={loginWithGoogle} className="bg-white p-4 rounded shadow">Sign in with Google</button>
-      </div>
-    );
+    return <LoginPage onLogin={loginWithGoogle} />;
   }
 
   return (
